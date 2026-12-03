@@ -114,10 +114,37 @@
   .sheet .notes { margin-top: 6mm; font-size: 9pt; break-inside: avoid; }
   .sheet .notes h3 { font-size: 9.5pt; border-bottom: 1px solid #000; margin-bottom: 1mm; }
   .sheet .notes ul { padding-left: 1.3em; }
+  /* 転記用画面 */
+  .xfer { position: fixed; inset: 0; background: var(--bg); z-index: 20; overflow: auto; padding: 64px 20px 40px; }
+  .xfer .tools { position: fixed; top: 0; left: 0; right: 0; height: 52px; background: var(--ink); color: #fff; display: flex; align-items: center; gap: 12px; padding: 0 20px; z-index: 21; }
+  .xfer .tools b { font-size: 15px; }
+  .xfer .tools .btn:not(.pri) { color: var(--ink); }
+  .xfer .in { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .cp { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left; font-variant-numeric: tabular-nums; }
+  .cp:hover { border-color: #bfc3cb; background: #fff; }
+  .cp::after { content: 'コピー'; font-size: 11px; color: var(--pri); opacity: 0; white-space: nowrap; }
+  .cp:hover::after, .cp:focus-visible::after { opacity: 1; }
+  .cp.done { background: #e7f5ec; }
+  .cp.done::after { content: '✓ コピー済'; color: #15803d; opacity: 1; }
+  .cp.r { justify-content: flex-end; }
+  .cp.r::after { order: -1; }
+  .cp:empty::before, .cp.blank::before { content: '—'; color: var(--sub); }
+  table.xt { width: 100%; border-collapse: collapse; }
+  table.xt th { font-size: 12px; font-weight: 500; color: var(--sub); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
+  table.xt th.r { text-align: right; }
+  table.xt td { padding: 2px 2px; border-bottom: 1px solid var(--line); }
+  table.xt tr.sec td { background: var(--soft); font-weight: 700; font-size: 12px; padding: 5px 8px; }
+  table.xt tr.fin td:not(:first-child) { opacity: .45; }
+  table.xt td.ck { width: 44px; text-align: center; }
+  table.xt td.ck input { width: 18px; height: 18px; min-height: 0; cursor: pointer; }
+  .vgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 16px; }
+  .vgrid > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 4px; }
+  .vgrid > div > span { font-size: 12px; color: var(--sub); }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 40; font-size: 13px; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @page { size: A4; margin: 0; }
   @media print {
     body { background: #fff; min-width: 0; }
-    header.bar, main, .preview .tools { display: none !important; }
+    header.bar, main, .preview .tools, .xfer, .toast { display: none !important; }
     .preview { position: static; padding: 0; background: #fff; overflow: visible; }
     .sheet { box-shadow: none; margin: 0; min-height: 0; }
   }
@@ -227,7 +254,7 @@ const newDraft = () => {
   return { id: uid('e'), createdAt: Date.now(), no: `${ymd}-${String(seq).padStart(2, '0')}`, customer: '', model: 'Model 3', year: '', color: COLORS[0][0], paintType: COLORS[0][1],
     vin: '', plate: '', odo: '', insurer: '', memo: '', alu: false, lines: [], note: '', summary: '', unknowns: [], confidence: '', discount: 0, thumbs: [] };
 };
-const S = { tab: 'edit', draft: newDraft(), photos: [], sel: '', busy: '', err: '', info: '', preview: false, saveWarn: false };
+const S = { tab: 'edit', draft: newDraft(), photos: [], sel: '', busy: '', err: '', info: '', preview: false, xfer: false, xferDone: {}, copied: {}, saveWarn: false };
 
 // ---------- 小道具 ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -525,7 +552,8 @@ function viewEdit() {
           <div><label class="muted">前提条件・備考（見積書に印字されます・1行に1つ）<textarea data-d="note" style="margin-top:4px;min-height:92px;font-size:14px;color:var(--ink)">${esc(d.note)}</textarea></label></div>
           <div><label class="f" style="grid-template-columns:1fr 130px"><span>値引き（円）</span><input class="num" data-d="discount" data-tot value="${esc(d.discount || '')}" inputmode="numeric" placeholder="0"></label>
             <div class="totals" id="totals">${totalsBox(d)}</div>
-            <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" data-act="new">新規作成</button><button class="btn pri" style="flex:2" data-act="preview" ${d.lines.length ? '' : 'disabled'}>見積書を表示・印刷</button></div></div>
+            <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" data-act="new">新規作成</button><button class="btn pri" style="flex:2" data-act="preview" ${d.lines.length ? '' : 'disabled'}>見積書を表示・印刷</button></div>
+            <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:2" data-act="xfer" data-need ${d.lines.length ? '' : 'disabled'}>スーパーフロントマン転記用</button><button class="btn" style="flex:1" data-act="csv" data-need ${d.lines.length ? '' : 'disabled'}>CSV書き出し</button></div></div>
         </div>
       </div>
     </div></div>`;
@@ -612,12 +640,80 @@ function viewSheet() {
   </div></div>`;
 }
 
+// ---------- 他システムへの転記・書き出し ----------
+// 明細を「区分・品名・部品番号・指数・数量・単位・単価・金額」の並びにする。塗料・材料代は1行にまとめる。
+function transferRows(d) {
+  const c = calc(d), rows = [];
+  for (const cat of CATS) {
+    for (const l of d.lines.filter((x) => x.cat === cat)) {
+      const labor = l.hours != null, rate = num(l.cat === '塗装' ? settings.paintRate : settings.laborRate) * (l.alu ? 1 + num(settings.aluPct) / 100 : 1);
+      rows.push({ key: l.id, cat, name: l.name, note: l.note || '', hours: labor ? String(num(l.hours)) : '', qty: labor ? '' : String(num(l.qty)), unit: labor ? '' : (l.unit || ''),
+        price: String(Math.round(labor ? rate : num(l.price))), amount: String(lineAmount(l)) });
+    }
+    if (cat === '塗装' && c.material) rows.push({ key: 'material', cat: 'その他', name: `塗料・材料代（塗装工賃の${c.matPct}%）`, note: '', hours: '', qty: '1', unit: '式', price: String(c.material), amount: String(c.material) });
+  }
+  if (c.discount) rows.push({ key: 'discount', cat: 'その他', name: '値引き', note: '', hours: '', qty: '1', unit: '式', price: String(-c.discount), amount: String(-c.discount) });
+  return rows;
+}
+function vehicleFields(d) {
+  return [['お客様名', d.customer], ['車種', 'Tesla ' + d.model], ['年式', d.year], ['登録番号', d.plate], ['車台番号', d.vin], ['走行距離', d.odo],
+    ['ボディ色', d.color], ['塗装区分', PAINT_TYPES[d.paintType]], ['保険会社', d.insurer], ['見積番号', d.no], ['見積日', fmtDate(d.createdAt)]];
+}
+const cpBtn = (key, val, right) => `<button class="cp ${right ? 'r' : ''} ${S.copied[key] ? 'done' : ''} ${val === '' || val == null ? 'blank' : ''}" data-copy="${esc(val ?? '')}" data-ck="${esc(key)}" ${val === '' || val == null ? 'disabled' : ''} title="クリックでコピー">${esc(val ?? '')}</button>`;
+const yenTxt = (v) => v === '' ? '' : Number(v).toLocaleString('ja-JP');
+function viewXfer() {
+  const d = S.draft, c = calc(d), rows = transferRows(d), done = rows.filter((r) => S.xferDone[r.key]).length;
+  return `<div class="xfer"><div class="tools"><b>スーパーフロントマン転記用</b><span style="color:#c9ccd3;font-size:12px">値をクリックするとコピーされます。貼り付けたら行の左のチェックを入れて進めてください。</span><span style="flex:1"></span>
+    <span style="font-size:13px">${done} / ${rows.length} 行 転記済み</span><button class="btn" data-act="xfer-reset">チェックをすべて外す</button><button class="btn" data-act="csv">CSV書き出し</button><button class="btn pri" data-act="close-xfer">閉じる</button></div>
+  <div class="in">
+    <div class="card"><h2>お客様・車両</h2><div class="vgrid">${vehicleFields(d).map(([k, v]) => `<div><span>${k}</span>${cpBtn('v:' + k, v)}</div>`).join('')}</div></div>
+    <div class="card"><h2>明細 <span class="muted">（金額は自動計算のため転記不要な場合があります。指数・単価の扱いはスーパーフロントマン側の入力欄に合わせてください）</span></h2>
+      <table class="xt"><thead><tr><th>済</th><th>作業・部品名</th><th>部品番号・備考</th><th class="r" style="width:90px">指数</th><th class="r" style="width:80px">数量</th><th style="width:60px">単位</th><th class="r" style="width:120px">単価</th><th class="r" style="width:120px">金額</th></tr></thead><tbody>
+      ${[...CATS].map((cat) => { const rs = rows.filter((r) => r.cat === cat); return rs.length ? `<tr class="sec"><td colspan="8">${cat}</td></tr>` + rs.map((r) => `<tr class="${S.xferDone[r.key] ? 'fin' : ''}">
+        <td class="ck"><input type="checkbox" data-xdone="${esc(r.key)}" ${S.xferDone[r.key] ? 'checked' : ''} aria-label="${esc(r.name)} 転記済み"></td>
+        <td>${cpBtn(r.key + ':name', r.name)}</td><td>${cpBtn(r.key + ':note', r.note)}</td><td>${cpBtn(r.key + ':hours', r.hours, 1)}</td><td>${cpBtn(r.key + ':qty', r.qty, 1)}</td>
+        <td>${cpBtn(r.key + ':unit', r.unit)}</td><td>${cpBtn(r.key + ':price', r.price, 1)}</td><td>${cpBtn(r.key + ':amount', r.amount, 1)}</td></tr>`).join('') : ''; }).join('')}
+      </tbody></table></div>
+    <div class="card" style="align-self:flex-end;width:420px"><h2>照合用の合計</h2><p class="muted" style="margin:-4px 0 8px">転記後、スーパーフロントマンの合計と一致するか確認してください。</p>
+      <div class="totals" style="width:100%">
+        <div><span>部品代</span><span>${yen(c.sum.部品)}</span></div><div><span>工賃</span><span>${yen(c.sum.工賃)}</span></div><div><span>塗装工賃</span><span>${yen(c.sum.塗装)}</span></div>
+        <div><span>塗料・材料代</span><span>${yen(c.material)}</span></div>${c.sum.その他 ? `<div><span>その他</span><span>${yen(c.sum.その他)}</span></div>` : ''}${c.discount ? `<div><span>値引き</span><span>−${yen(c.discount)}</span></div>` : ''}
+        <div><span>小計（税抜）</span><span>${yen(c.taxable)}</span></div><div><span>消費税</span><span>${yen(c.tax)}</span></div><div class="g"><span>合計（税込）</span><span>${yen(c.total)}</span></div></div></div>
+  </div></div>`;
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {} ta.remove(); return ok;
+}
+let toastTimer;
+function toast(msg) {
+  let el = document.querySelector('.toast'); if (!el) { el = document.createElement('div'); el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.remove(), 1600);
+}
+function downloadCsv(d) {
+  const q = (v) => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const head = vehicleFields(d).map(([k, v]) => [k, v]);
+  const rows = transferRows(d).map((r) => [r.cat, r.name, r.note, r.hours, r.qty, r.unit, r.price, r.amount]);
+  const c = calc(d);
+  const csv = [...head, [], ['区分', '作業・部品名', '部品番号・備考', '指数', '数量', '単位', '単価', '金額'], ...rows, [],
+    ['', '小計（税抜）', '', '', '', '', '', c.taxable], ['', `消費税（${settings.taxRate}%）`, '', '', '', '', '', c.tax], ['', '合計（税込）', '', '', '', '', '', c.total]]
+    .map((r) => r.map(q).join(',')).join('\r\n');
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }); // BOM付きUTF-8：Excelで文字化けせずに開ける
+  saveFile(blob, `estimate_${d.no}.csv`);
+}
+// ダウンロード：リンクを一度ページに置いてからクリックし、URLは少し後で解放する（すぐ解放するとファイル名が失われることがある）
+function saveFile(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.style.display = 'none';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
 const TABS = [['edit', '見積作成'], ['history', '履歴'], ['master', 'マスタ'], ['settings', '設定']];
 function render() {
   document.getElementById('nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}${k === 'history' && estimates.length ? `（${estimates.length}）` : ''}</button>`).join('');
   document.getElementById('coName').textContent = settings.company;
   document.getElementById('main').innerHTML = { edit: viewEdit, history: viewHistory, master: viewMaster, settings: viewSettings }[S.tab]();
-  document.getElementById('overlay').innerHTML = (S.preview ? viewSheet() : '') + (S.busy ? `<div class="busy" role="status"><div class="spin"></div><p>${esc(S.busy)}</p></div>` : '');
+  document.getElementById('overlay').innerHTML = (S.preview ? viewSheet() : '') + (S.xfer ? viewXfer() : '') + (S.busy ? `<div class="busy" role="status"><div class="spin"></div><p>${esc(S.busy)}</p></div>` : '');
 }
 // 明細まわりだけを描き直す（入力中のフォーカスを保つため、表の入力確定時は refreshTotals を使う）
 function renderWork() {
@@ -631,7 +727,7 @@ function refreshTotals() {
   const d = S.draft, missing = d.lines.filter((l) => l.cat === '部品' && !num(l.price)).length;
   document.getElementById('totals').innerHTML = totalsBox(d);
   document.getElementById('miss').innerHTML = missing ? `<span class="tag w">部品代が未入力：${missing}件</span>` : '';
-  const pv = document.querySelector('[data-act="preview"]'); if (pv) pv.disabled = !d.lines.length;
+  document.querySelectorAll('[data-act="preview"], [data-need]').forEach((b) => { b.disabled = !d.lines.length; });
 }
 
 // ---------- イベント ----------
@@ -645,6 +741,8 @@ document.addEventListener('click', (ev) => {
   if (op) { setOp(d, S.sel, op.dataset.op, !hasOp(d, S.sel, op.dataset.op)); saveDraft(); return renderWork(); }
   const ex = t.closest('[data-extra]');
   if (ex) { const x = extras.find((v) => v.id === ex.dataset.extra); if (x) { addExtra(d, x); saveDraft(); renderWork(); } return; }
+  const cp = t.closest('[data-copy]');
+  if (cp) { copyText(cp.dataset.copy).then((ok) => { if (ok) { S.copied[cp.dataset.ck] = true; cp.classList.add('done'); toast('コピーしました：' + cp.dataset.copy); } else toast('コピーできませんでした。値を選択して Ctrl+C でコピーしてください'); }); return; }
   const el = t.closest('[data-act]'); if (!el) return;
   const id = el.dataset.id;
   switch (el.dataset.act) {
@@ -656,6 +754,10 @@ document.addEventListener('click', (ev) => {
     case 'ai': return runAI();
     case 'preview': saveDraft(); S.preview = true; break;
     case 'close-preview': S.preview = false; break;
+    case 'xfer': saveDraft(); if (S.xferFor !== d.id) { S.xferDone = {}; S.copied = {}; S.xferFor = d.id; } S.xfer = true; window.scrollTo(0, 0); break;
+    case 'close-xfer': S.xfer = false; break;
+    case 'xfer-reset': S.xferDone = {}; S.copied = {}; break;
+    case 'csv': saveDraft(); downloadCsv(d); return;
     case 'print': window.print(); return;
     case 'new': if (hasContent(d)) { saveDraft(); if (!confirm('新しい見積りを始めますか？（現在の内容は履歴に保存されます）')) return; }
       S.draft = newDraft(); S.photos = []; S.sel = ''; S.err = ''; break;
@@ -675,13 +777,13 @@ document.addEventListener('click', (ev) => {
     case 'rm-part': parts = parts.filter((x) => x.id !== id); store.set('parts', parts); break;
     case 'export': { const { apiKey, ...rest } = settings;
       const blob = new Blob([JSON.stringify({ app: 'tesla-estimate', version: 1, settings: rest, panels, extras, parts, estimates }, null, 1)], { type: 'application/json' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tesla-estimate-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href); return; }
+      saveFile(blob, `tesla-estimate-backup-${new Date().toISOString().slice(0, 10)}.json`); return; }
   }
   render();
 });
 document.addEventListener('keydown', (ev) => { // 図のパネルをキーボードでも選べるようにする
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('[data-panel]')) { ev.preventDefault(); ev.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); const r = document.querySelector(`[data-panel="${S.sel}"]`); if (r) r.focus(); }
-  if (ev.key === 'Escape' && S.preview) { S.preview = false; render(); }
+  if (ev.key === 'Escape' && (S.preview || S.xfer)) { S.preview = false; S.xfer = false; render(); }
 });
 document.addEventListener('input', (ev) => {
   const t = ev.target;
@@ -690,6 +792,7 @@ document.addEventListener('input', (ev) => {
 });
 document.addEventListener('change', async (ev) => {
   const t = ev.target, d = S.draft;
+  if (t.dataset.xdone) { S.xferDone[t.dataset.xdone] = t.checked; return render(); }
   if (t.dataset.file === 'photo') { const fs = [...t.files]; t.value = ''; return addPhotos(fs); }
   if (t.dataset.file === 'import') { const f = t.files[0]; t.value = ''; if (f) importBackup(f); return; }
   if (t.dataset.l) { // 明細の入力確定：その行の金額と合計だけ更新する
