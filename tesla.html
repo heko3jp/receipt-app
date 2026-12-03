@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>テスラ鈑金見積</title>
+<style>
+  :root {
+    --ink: #171a20; --sub: #5c5e62; --line: #d7d9de; --bg: #f1f2f4; --card: #fff; --soft: #f6f7f9;
+    --pri: #2f5fd0; --warn: #a15c00; --warn-bg: #fff4dc; --bad: #b42318; --hit: #d9e4ff; --hit-line: #2f5fd0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.5 "Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP", system-ui, sans-serif; min-width: 1100px; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  input, select, textarea { background: #fff; border: 1px solid #bfc3cb; border-radius: 6px; padding: 5px 8px; min-height: 32px; width: 100%; }
+  textarea { resize: vertical; min-height: 60px; }
+  input:focus, select:focus, textarea:focus, button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--pri); outline-offset: 1px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  header.bar { background: var(--ink); color: #fff; display: flex; align-items: center; gap: 24px; padding: 0 20px; height: 48px; position: sticky; top: 0; z-index: 5; }
+  header.bar h1 { font-size: 16px; letter-spacing: .08em; }
+  header.bar nav { display: flex; gap: 2px; height: 100%; }
+  header.bar nav button { background: none; border: 0; color: #c9ccd3; padding: 0 16px; cursor: pointer; border-bottom: 3px solid transparent; }
+  header.bar nav button[aria-current="page"] { color: #fff; border-bottom-color: #fff; font-weight: 700; }
+  header.bar .sp { flex: 1; }
+  header.bar .co { font-size: 12px; color: #c9ccd3; }
+  main { padding: 16px 20px 60px; max-width: 1560px; margin: 0 auto; }
+  .btn { border: 1px solid #bfc3cb; background: #fff; border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { background: var(--soft); }
+  .btn.pri { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 700; }
+  .btn.pri:hover { filter: brightness(1.08); }
+  .btn.on { background: var(--hit); border-color: var(--hit-line); font-weight: 700; }
+  .btn.x { color: var(--bad); padding: 2px 8px; min-height: 26px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .card > h2 { font-size: 13px; letter-spacing: .04em; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .muted { color: var(--sub); font-size: 12px; }
+  .grid { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-items: start; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .f { display: grid; grid-template-columns: 84px minmax(0,1fr); align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; color: var(--sub); }
+  .f > * { color: var(--ink); font-size: 14px; }
+  .f > span:first-child { color: var(--sub); font-size: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .notice { background: var(--warn-bg); border: 1px solid #ecd08f; color: #5c3b00; border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  .error { background: #fef3f2; border: 1px solid #f3b6b0; color: var(--bad); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+  .tag { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 99px; background: #e9edf5; color: #2b3a67; white-space: nowrap; }
+  .tag.w { background: var(--warn-bg); color: var(--warn); }
+  .drop { border: 2px dashed #aab0bc; border-radius: 8px; padding: 14px 10px; text-align: center; color: var(--sub); font-size: 12px; cursor: pointer; display: block; }
+  .drop.over { background: var(--hit); border-color: var(--hit-line); }
+  .thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .thumbs div { position: relative; aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #e3e5ea; }
+  .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumbs button { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(23,26,32,.75); color: #fff; cursor: pointer; line-height: 1; }
+  /* 損傷箇所図 */
+  .work { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 18px; }
+  svg.car { width: 100%; height: auto; display: block; user-select: none; }
+  svg.car .p { fill: #fff; stroke: #8f96a3; stroke-width: 1.5; cursor: pointer; }
+  svg.car .p:hover { fill: #eef2fb; }
+  svg.car .p.has { fill: var(--hit); stroke: var(--hit-line); }
+  svg.car .p.sel { stroke: var(--ink); stroke-width: 3; }
+  svg.car text { font-size: 13px; fill: var(--ink); pointer-events: none; text-anchor: middle; dominant-baseline: central; }
+  svg.car .dir { font-size: 12px; fill: var(--sub); }
+  .ops h3 { font-size: 15px; margin-bottom: 2px; }
+  .ops .grp { margin-top: 10px; }
+  .ops .grp > span { display: block; font-size: 12px; color: var(--sub); margin-bottom: 4px; }
+  .ops .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  /* 明細表 */
+  table.lines { width: 100%; border-collapse: collapse; }
+  table.lines th { font-size: 12px; font-weight: 500; color: var(--sub); text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
+  table.lines td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  table.lines td.amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 8px; white-space: nowrap; }
+  table.lines tr.sec td { background: var(--soft); font-weight: 700; font-size: 12px; padding: 5px 8px; }
+  table.lines input { border-color: transparent; background: transparent; }
+  table.lines input:hover { border-color: #bfc3cb; }
+  table.lines input:focus { background: #fff; }
+  table.lines input.miss { background: var(--warn-bg); border-color: #ecd08f; }
+  .totals { width: 340px; margin-left: auto; font-variant-numeric: tabular-nums; }
+  .totals div { display: flex; justify-content: space-between; padding: 2px 0; }
+  .totals .g { border-top: 2px solid var(--ink); margin-top: 6px; padding-top: 6px; font-size: 20px; font-weight: 800; }
+  .foot { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 20px; margin-top: 14px; align-items: start; }
+  table.list { width: 100%; border-collapse: collapse; }
+  table.list th { text-align: left; font-size: 12px; color: var(--sub); font-weight: 500; padding: 6px; border-bottom: 1px solid var(--ink); }
+  table.list td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  table.list tbody tr:hover { background: var(--soft); }
+  .set { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .busy { position: fixed; inset: 0; background: rgba(241,242,244,.92); z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .spin { width: 40px; height: 40px; border: 4px solid #cfd3db; border-top-color: var(--pri); border-radius: 50%; animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+
+  /* 印刷プレビュー（A4） */
+  .preview { position: fixed; inset: 0; background: #5c5e62; z-index: 20; overflow: auto; padding: 60px 0 40px; }
+  .preview .tools { position: fixed; top: 0; left: 0; right: 0; height: 48px; background: var(--ink); display: flex; align-items: center; justify-content: center; gap: 10px; z-index: 21; }
+  .sheet { background: #fff; width: 210mm; min-height: 297mm; margin: 0 auto; padding: 14mm 14mm 16mm; font-size: 10.5pt; color: #000; box-shadow: 0 4px 24px rgba(0,0,0,.4); }
+  .sheet h1 { text-align: center; font-size: 18pt; letter-spacing: .5em; margin-bottom: 6mm; }
+  .sheet .head { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
+  .sheet .to { font-size: 14pt; font-weight: 700; border-bottom: 1px solid #000; padding-bottom: 1mm; margin-bottom: 3mm; }
+  .sheet .co { font-size: 9.5pt; text-align: right; }
+  .sheet .co b { font-size: 12pt; }
+  .sheet .total { border: 2px solid #000; display: flex; justify-content: space-between; align-items: baseline; padding: 2mm 4mm; margin: 4mm 0; font-weight: 700; }
+  .sheet .total strong { font-size: 18pt; font-variant-numeric: tabular-nums; }
+  .sheet table { width: 100%; border-collapse: collapse; font-size: 9.5pt; font-variant-numeric: tabular-nums; }
+  .sheet .veh td { border: 1px solid #777; padding: 1mm 2mm; }
+  .sheet .veh td:nth-child(odd) { background: #eee; width: 22mm; white-space: nowrap; }
+  .sheet .det th { border-top: 1.5px solid #000; border-bottom: 1px solid #000; padding: 1.2mm 1.5mm; text-align: right; font-weight: 600; }
+  .sheet .det th:first-child, .sheet .det td:first-child { text-align: left; }
+  .sheet .det td { border-bottom: .5px solid #aaa; padding: 1.2mm 1.5mm; text-align: right; vertical-align: top; }
+  .sheet .det tr.sec td { background: #eee; font-weight: 700; text-align: left; }
+  .sheet .det tr { break-inside: avoid; }
+  .sheet .sum { width: 75mm; margin: 4mm 0 0 auto; }
+  .sheet .sum td { padding: .8mm 1.5mm; }
+  .sheet .sum td:last-child { text-align: right; }
+  .sheet .sum tr.g td { border-top: 1.5px solid #000; font-weight: 700; font-size: 11.5pt; }
+  .sheet .notes { margin-top: 6mm; font-size: 9pt; break-inside: avoid; }
+  .sheet .notes h3 { font-size: 9.5pt; border-bottom: 1px solid #000; margin-bottom: 1mm; }
+  .sheet .notes ul { padding-left: 1.3em; }
+  @page { size: A4; margin: 0; }
+  @media print {
+    body { background: #fff; min-width: 0; }
+    header.bar, main, .preview .tools { display: none !important; }
+    .preview { position: static; padding: 0; background: #fff; overflow: visible; }
+    .sheet { box-shadow: none; margin: 0; min-height: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>テスラ鈑金見積</h1>
+  <nav id="nav"></nav>
+  <span class="sp"></span>
+  <span class="co" id="coName"></span>
+</header>
+<main id="main"></main>
+<div id="overlay"></div>
+
+<script>
+'use strict';
+/* =========================================================
+   テスラ鈑金見積（パソコン用）
+   損傷箇所図からパネルと作業を選び、指数（時間）× レバーレートで工賃を計算する。
+   写真からAIが作業案を作ることもできる。データはこのブラウザの localStorage に保存。
+   指数・料金の初期値はすべて仮のサンプル。マスタ・設定で自社基準に書き換えて使う。
+   ========================================================= */
+const MODEL = 'claude-opus-5-5';
+const MAX_PHOTOS = 8;
+
+const MODELS = ['Model 3', 'Model Y', 'Model S', 'Model X'];
+// 塗装区分は塗料・材料代の率を決める（設定で変更可）
+const COLORS = [
+  ['パールホワイト マルチコート', 'multi'], ['ソリッドブラック', 'solid'], ['ステルスグレー', 'metallic'],
+  ['ミッドナイトシルバー メタリック', 'metallic'], ['ディープブルー メタリック', 'metallic'], ['クイックシルバー', 'multi'],
+  ['ウルトラレッド', 'multi'], ['レッド マルチコート', 'multi'], ['その他', 'metallic'],
+];
+const PAINT_TYPES = { solid: 'ソリッド', metallic: 'メタリック', multi: 'マルチコート（パール・3コート）' };
+
+// パネル: [id, 名称, 図の表示名, 種別, 脱着指数, 交換指数, 塗装指数]  ※指数はサンプル値
+const DEFAULT_PANELS = [
+  ['fbumper', 'フロントバンパー（フェイシア）', 'Fバンパー', 'bumper', 1.5, 2.0, 3.0],
+  ['hood', 'フロントフード', 'フード', 'panel', 0.8, 1.5, 4.0],
+  ['hl_l', '左ヘッドライト', '', 'part', 0.5, 0.6, 0], ['hl_r', '右ヘッドライト', '', 'part', 0.5, 0.6, 0],
+  ['fglass', 'フロントガラス', 'Fガラス', 'part', 0, 3.0, 0],
+  ['roof', 'ルーフ（ガラスルーフ）', 'ルーフ', 'part', 0, 4.0, 0],
+  ['rglass', 'リアガラス', 'Rガラス', 'part', 0, 3.0, 0],
+  ['gate', 'リフトゲート／トランクリッド', 'ゲート', 'panel', 1.5, 3.0, 3.5],
+  ['rbumper', 'リアバンパー（フェイシア）', 'Rバンパー', 'bumper', 1.5, 2.0, 3.0],
+  ['tl_l', '左テールランプ', '', 'part', 0.3, 0.4, 0], ['tl_r', '右テールランプ', '', 'part', 0.3, 0.4, 0],
+  ...['l', 'r'].flatMap((s) => { const j = s === 'l' ? '左' : '右'; return [
+    ['ffender_' + s, j + 'フロントフェンダー', 'Fフェンダー', 'panel', 1.2, 2.0, 3.0],
+    ['fdoor_' + s, j + 'フロントドア', 'Fドア', 'panel', 1.5, 3.5, 3.5],
+    ['rdoor_' + s, j + 'リアドア', 'Rドア', 'panel', 1.5, 3.5, 3.5],
+    ['quarter_' + s, j + 'クォーターパネル', 'クォーター', 'weld', 0, 14.0, 4.0],
+    ['rocker_' + s, j + 'ロッカーパネル（サイドシル）', '', 'weld', 0, 10.0, 2.0],
+    ['mirror_' + s, j + 'ドアミラー', '', 'mirror', 0.5, 0.8, 0.8],
+  ]; }),
+].map(([id, name, short, kind, rr, rp, paint]) => ({ id, name, short, kind, rr, rp, paint }));
+
+// 付帯作業: 指数があるものは工賃、単価があるものはその他  ※サンプル値
+const DEFAULT_EXTRAS = [
+  ['x_hv', '高電圧システム 無効化・復帰', 1.0, null, '式'],
+  ['x_lv', '低電圧バッテリー 切断・復帰', 0.3, null, '式'],
+  ['x_adas', 'カメラ・ADAS キャリブレーション', 1.5, null, '式'],
+  ['x_diag', '診断機による故障診断・エラー消去', 1.0, null, '式'],
+  ['x_sensor', 'パーキングセンサー 脱着・調整', 0.5, null, '式'],
+  ['x_align', 'ホイールアライメント 測定・調整', null, 20000, '式'],
+  ['x_seal', '防錆・シーリング処理', null, 5000, '式'],
+  ['x_short', 'ショートパーツ', null, 3000, '式'],
+  ['x_waste', '産業廃棄物処理費', null, 2000, '式'],
+  ['x_tow', '引取・納車（積載車）', null, 15000, '式'],
+  ['x_rent', '代車費用', null, 4000, '日'],
+].map(([id, name, hours, price, unit]) => ({ id, name, hours, price, unit }));
+
+// 図の座標（上が車両前方）。左右対称なので左側だけ定義して右は反転する。
+const W = 420;
+const SHAPES = {
+  fbumper: [130, 18, 160, 34], hood: [140, 58, 140, 102], fglass: [146, 166, 128, 52], roof: [150, 224, 120, 150],
+  rglass: [146, 380, 128, 44], gate: [140, 430, 140, 78], rbumper: [130, 514, 160, 34],
+  hl_l: [100, 34, 26, 26], tl_l: [100, 506, 26, 26],
+  ffender_l: [56, 66, 76, 94], fdoor_l: [36, 166, 96, 114], rdoor_l: [36, 286, 96, 114], quarter_l: [56, 406, 76, 96],
+  rocker_l: [8, 200, 22, 200], mirror_l: [4, 164, 26, 26],
+};
+for (const k of Object.keys(SHAPES)) if (k.endsWith('_l')) { const [x, y, w, h] = SHAPES[k]; SHAPES[k.slice(0, -1) + 'r'] = [W - x - w, y, w, h]; }
+
+// ---------- 保存 ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('tsl_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('tsl_' + k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const DEFAULT_SETTINGS = {
+  apiKey: '', company: '', address: '', tel: '', invoiceNo: '', staff: '',
+  laborRate: 10000, paintRate: 10000, aluPct: 30, repairS: 1.5, repairM: 3.5, repairL: 6.0,
+  matSolid: 20, matMetallic: 25, matMulti: 35, taxRate: 10, validDays: 30,
+  footer: '本見積は外観の確認に基づくものです。分解後に内部損傷が見つかった場合は、ご連絡のうえ再見積りいたします。\n部品価格は見積時点のもので、変更になる場合があります。',
+};
+let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
+if (!settings.apiKey) { // 同じ場所に置いた他のアプリのキーを引き継ぐ
+  try { settings.apiKey = (JSON.parse(localStorage.getItem('est_settings') || '{}').apiKey) || localStorage.getItem('anthropic_key') || ''; } catch {}
+}
+let panels = store.get('panels', null) || JSON.parse(JSON.stringify(DEFAULT_PANELS));
+let extras = store.get('extras', null) || JSON.parse(JSON.stringify(DEFAULT_EXTRAS));
+let parts = store.get('parts', []);         // 部品マスタ {id, model, name, partNo, price}
+let estimates = store.get('estimates', []);
+
+const newDraft = () => {
+  const d = new Date(), ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const seq = estimates.filter((e) => (e.no || '').startsWith(ymd)).length + 1;
+  return { id: uid('e'), createdAt: Date.now(), no: `${ymd}-${String(seq).padStart(2, '0')}`, customer: '', model: 'Model 3', year: '', color: COLORS[0][0], paintType: COLORS[0][1],
+    vin: '', plate: '', odo: '', insurer: '', memo: '', alu: false, lines: [], note: '', summary: '', unknowns: [], confidence: '', discount: 0, thumbs: [] };
+};
+const S = { tab: 'edit', draft: newDraft(), photos: [], sel: '', busy: '', err: '', info: '', preview: false, saveWarn: false };
+
+// ---------- 小道具 ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const yen = (n) => '¥' + Math.round(n || 0).toLocaleString('ja-JP');
+const num = (v) => { const n = parseFloat(String(v ?? '').replace(/[,，¥\s]/g, '')); return Number.isFinite(n) ? n : 0; };
+const fmtDate = (t) => { const d = new Date(t); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+const panelById = (id) => panels.find((p) => p.id === id);
+// Model X の後席ドアはファルコンウィングドア
+const panelName = (p, model) => (model === 'Model X' && p.id.startsWith('rdoor_')) ? p.name.replace('リアドア', 'ファルコンウィングドア') : p.name;
+const CATS = ['部品', '工賃', '塗装', 'その他'];
+const REPAIR = { repair_s: ['小', 'repairS'], repair_m: ['中', 'repairM'], repair_l: ['大', 'repairL'] };
+
+function lineAmount(l) {
+  if (l.hours != null) return Math.round(num(l.hours) * num(l.cat === '塗装' ? settings.paintRate : settings.laborRate) * (l.alu ? 1 + num(settings.aluPct) / 100 : 1));
+  return Math.round(num(l.qty) * num(l.price));
+}
+function calc(d) {
+  const sum = { 部品: 0, 工賃: 0, 塗装: 0, その他: 0 };
+  for (const l of d.lines) sum[l.cat] += lineAmount(l);
+  const matPct = num({ solid: settings.matSolid, metallic: settings.matMetallic, multi: settings.matMulti }[d.paintType]);
+  const material = Math.round(sum.塗装 * matPct / 100);
+  const subtotal = sum.部品 + sum.工賃 + sum.塗装 + sum.その他 + material;
+  const discount = Math.min(Math.max(num(d.discount), 0), subtotal);
+  const taxable = subtotal - discount;
+  const tax = Math.floor(taxable * num(settings.taxRate) / 100);
+  return { sum, matPct, material, subtotal, discount, taxable, tax, total: taxable + tax };
+}
+function saveDraft() {
+  const d = S.draft, i = estimates.findIndex((e) => e.id === d.id), copy = JSON.parse(JSON.stringify(d));
+  if (i >= 0) estimates[i] = copy; else estimates.unshift(copy);
+  S.saveWarn = !store.set('estimates', estimates);
+}
+const hasContent = (d) => d.lines.length || d.customer || d.vin || d.plate;
+
+// ---------- 作業の追加・削除 ----------
+function opsFor(p) {
+  const o = [];
+  if (p.rr > 0) o.push('rr');
+  if (p.kind !== 'part' && p.kind !== 'mirror') o.push('repair_s', 'repair_m', 'repair_l');
+  if (p.rp > 0) o.push('replace');
+  if (p.paint > 0) o.push('paint');
+  return o;
+}
+function makeLines(p, op, d) {
+  const nm = panelName(p, d.model), base = { id: uid('l'), panelId: p.id, op, qty: 1, unit: '式', price: 0, note: '', alu: false };
+  if (op === 'rr') return [{ ...base, cat: '工賃', name: nm + ' 脱着', hours: p.rr }];
+  if (op === 'paint') return [{ ...base, cat: '塗装', name: nm + ' 塗装', hours: p.paint }];
+  if (REPAIR[op]) return [{ ...base, cat: '工賃', name: `${nm} ${p.kind === 'bumper' ? '補修' : '鈑金'}（${REPAIR[op][0]}）`, hours: num(settings[REPAIR[op][1]]), alu: !!d.alu && p.kind !== 'bumper' }];
+  if (op === 'replace') {
+    const m = parts.find((x) => x.name === nm && (x.model === d.model || !x.model));
+    return [{ ...base, cat: '工賃', name: nm + ' 交換', hours: p.rp },
+      { ...base, id: uid('l'), op: 'part', cat: '部品', name: nm, hours: null, unit: '個', price: m ? m.price : 0, note: m ? m.partNo : '' }];
+  }
+  return [];
+}
+function hasOp(d, pid, op) { return d.lines.some((l) => l.panelId === pid && l.op === op); }
+function setOp(d, pid, op, on) {
+  const p = panelById(pid); if (!p || !opsFor(p).includes(op)) return;
+  const drop = (ops) => { d.lines = d.lines.filter((l) => !(l.panelId === pid && ops.includes(l.op))); };
+  if (!on) return drop(op === 'replace' ? ['replace', 'part'] : [op]);
+  if (hasOp(d, pid, op)) return;
+  if (REPAIR[op]) drop(['repair_s', 'repair_m', 'repair_l', 'replace', 'part']);
+  if (op === 'replace') drop(['repair_s', 'repair_m', 'repair_l', 'rr']); // 交換は脱着を含む
+  if (op === 'rr' && hasOp(d, pid, 'replace')) return;
+  d.lines.push(...makeLines(p, op, d));
+}
+function addExtra(d, x) {
+  d.lines.push({ id: uid('l'), panelId: '', op: 'x:' + x.id, cat: x.hours != null ? '工賃' : 'その他', name: x.name, hours: x.hours, qty: 1, unit: x.unit || '式', price: num(x.price), note: '', alu: false });
+}
+// 見積で入力した部品代を部品マスタに覚えさせる
+function learnPart(d, l) {
+  if (l.cat !== '部品' || !l.name || num(l.price) <= 0) return;
+  const m = parts.find((x) => x.name === l.name && x.model === d.model);
+  if (m) { m.price = num(l.price); if (l.note) m.partNo = l.note; }
+  else parts.push({ id: uid('p'), model: d.model, name: l.name, partNo: l.note || '', price: num(l.price) });
+  store.set('parts', parts);
+}
+
+// ---------- 画像 ----------
+function scaleImage(file, maxEdge, quality) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(`「${file.name}」は読み込めない画像形式です（JPEG / PNG でお試しください）`)); };
+    img.src = url;
+  });
+}
+async function addPhotos(files) {
+  S.err = '';
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    if (S.photos.length >= MAX_PHOTOS) { S.err = `写真は${MAX_PHOTOS}枚までです`; break; }
+    try { S.photos.push({ full: await scaleImage(f, 1568, 0.82), thumb: await scaleImage(f, 200, 0.6) }); } catch (e) { S.err = e.message; }
+  }
+  S.draft.thumbs = S.photos.map((p) => p.thumb);
+  render();
+}
+
+// ---------- AI ----------
+async function callClaude({ system, content, schema }) {
+  if (!settings.apiKey) throw new Error('APIキーが未登録です。「設定」で登録してください。');
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 180000);
+  let res;
+  try {
+    res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': settings.apiKey, 'anthropic-version': '2026-10-21',
+        'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: MODEL, max_tokens: 16000, fallbacks: 'default', system,
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content }] }),
+    });
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? '応答に時間がかかりすぎました。写真を減らしてもう一度お試しください。' : '通信できませんでした。ネットワーク接続を確認してください。');
+  } finally { clearTimeout(timer); }
+  if (!res.ok) {
+    let msg = ''; try { msg = (await res.json())?.error?.message || ''; } catch {}
+    if (res.status === 401) throw new Error('APIキーが正しくありません。「設定」で確認してください。');
+    if (res.status === 429) throw new Error('利用が集中しています。少し待ってからもう一度お試しください。');
+    if (res.status >= 500) throw new Error('AIサービスが混み合っています。少し待ってからもう一度お試しください。');
+    throw new Error(`AIの呼び出しに失敗しました（${res.status}）` + (msg ? '\n' + msg : ''));
+  }
+  const data = await res.json();
+  if (data.stop_reason === 'refusal') throw new Error('この写真ではAIが作業案を作成できませんでした。損傷箇所図から手入力してください。');
+  if (data.stop_reason === 'max_tokens') throw new Error('AIの回答が途中で切れました。写真を絞ってもう一度お試しください。');
+  try { return JSON.parse((data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')); }
+  catch { throw new Error('AIの回答を読み取れませんでした。もう一度お試しください。'); }
+}
+
+const AI_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['summary', 'operations', 'extras', 'other_items', 'assumptions', 'unknowns', 'confidence'],
+  properties: {
+    summary: { type: 'string', description: '損傷の状況（2〜3文）' },
+    operations: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['panel_id', 'op', 'basis'], properties: {
+      panel_id: { type: 'string', description: 'パネル一覧のID' },
+      op: { type: 'string', enum: ['rr', 'repair_s', 'repair_m', 'repair_l', 'replace', 'paint'] },
+      basis: { type: 'string', description: 'そう判断した根拠（1文）' } } } },
+    extras: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['extra_id', 'basis'], properties: {
+      extra_id: { type: 'string', description: '付帯作業一覧のID' }, basis: { type: 'string' } } } },
+    other_items: { type: 'array', description: '一覧にないが必要な作業。部品代は含めない', items: { type: 'object', additionalProperties: false,
+      required: ['name', 'hours', 'basis'], properties: { name: { type: 'string' }, hours: { type: 'number', description: '作業時間の目安' }, basis: { type: 'string' } } } },
+    assumptions: { type: 'array', items: { type: 'string' }, description: '見積書に印字する前提条件' },
+    unknowns: { type: 'array', items: { type: 'string' }, description: '現車・分解で確認すべき点' },
+    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+  },
+};
+const AI_SYSTEM = `あなたはテスラ車を専門に扱う鈑金塗装工場の見積担当者です。入庫した車両の損傷写真と担当者のメモから、見積書の作業案を作ります。金額と指数（作業時間）は工場のマスタからソフト側が計算するので、あなたの仕事は「どのパネルに、どの作業が必要か」を選ぶことです。担当者が損傷箇所図で内容を確認・修正してからお客様に出します。
+
+作業の選び方:
+- 損傷しているパネル・部品を、渡されたパネル一覧のIDで特定します。写真の向きから左右を取り違えないよう、ミラーやドアハンドル、給油・充電ポートの位置（充電ポートは左リア）を手がかりに確認してください。
+- 作業（op）は次から選びます。rr=脱着、repair_s=鈑金・補修 小（手のひら大まで）、repair_m=中（A4程度まで）、repair_l=大（パネルの半分以上）、replace=交換、paint=塗装。各パネルの「選べる作業」に挙がっているものだけを使ってください。
+- 鈑金か交換かは、損傷の深さ・位置で判断します。プレスラインやパネルの縁にかかる大きな変形、樹脂部品の割れ、ランプやガラスの破損は交換が基本です。どちらか迷う場合は軽い方を選び、交換になる可能性を unknowns に書きます。
+- 鈑金・交換したパネルには塗装を付けます（ランプ・ガラスなど塗装のない部品を除く）。交換には脱着が含まれるので、同じパネルに rr を重ねません。作業のために外す必要がある隣の部品（バンパーを外すためのランプなど）は rr で拾います。
+- 色合わせのために隣接パネルの塗装（ぼかし）が要りそうな場合は、そのパネルに paint を付け、basis に「ぼかし」と書きます。マルチコートやメタリックで、損傷がパネルの端に近いときが目安です。
+- 付帯作業は一覧のIDから、その修理で実際に必要になるものだけを選びます。たとえば溶接やエアバッグ・高電圧部品の近くを触る作業なら高電圧システムの無効化、カメラやセンサーの付いた部品を脱着・交換するならキャリブレーション、足回りに入力がありそうならアライメントです。
+- 一覧にない作業が必要なら other_items に入れ、作業時間の目安を付けます。部品代は車種・年式で変わり写真からは分からないので、どこにも入れません（交換を選ぶとソフトが部品の行を自動で作り、担当者が価格を入力します）。
+- 写真で分からないこと（内部骨格、バッテリーパックや床下、センサー・カメラの作動、パネル裏）は推測で埋めず、unknowns に書きます。損傷がロッカーや床下に近い場合は、バッテリーパックの点検が必要になる可能性に触れてください。
+- assumptions は見積書に印字されお客様が読みます。金額が変わりうる条件を平易な言葉で書いてください。
+- confidence は、作業範囲の確からしさです。損傷全体が鮮明に写っていれば high、一部が不鮮明・範囲が推定なら medium、写真だけでは判断材料が足りなければ low にします。
+- 写真が車両の損傷と関係ない、または何も判断できない場合は、operations を空にして summary にその旨を書いてください。`;
+
+async function runAI() {
+  const d = S.draft;
+  if (!S.photos.length) { S.err = '損傷写真を1枚以上追加してください'; return render(); }
+  if (d.lines.length && !confirm('現在の明細をAIの作業案で置き換えます。よろしいですか？')) return;
+  S.err = ''; S.busy = '写真を解析して作業案を作成しています…（30秒〜1分ほど）'; render();
+  try {
+    const opNames = { rr: 'rr', repair_s: 'repair_s', repair_m: 'repair_m', repair_l: 'repair_l', replace: 'replace', paint: 'paint' };
+    const pl = panels.map((p) => `${p.id} | ${panelName(p, d.model)} | 選べる作業: ${opsFor(p).map((o) => opNames[o]).join(', ')}`).join('\n');
+    const xl = extras.map((x) => `${x.id} | ${x.name}`).join('\n');
+    const content = S.photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: p.full.split(',')[1] } }));
+    content.push({ type: 'text', text: `車両: Tesla ${d.model}${d.year ? '（' + d.year + '年式）' : ''}\nボディ色: ${d.color}（${PAINT_TYPES[d.paintType]}）\n担当者メモ: ${d.memo || '（なし）'}\n\nパネル一覧（ID | 名称 | 選べる作業）:\n${pl}\n\n付帯作業一覧（ID | 名称）:\n${xl}` });
+    const r = await callClaude({ system: AI_SYSTEM, content, schema: AI_SCHEMA });
+    d.lines = [];
+    const order = ['replace', 'repair_l', 'repair_m', 'repair_s', 'rr', 'paint']; // 交換・鈑金を先に入れて、重複する脱着を弾く
+    const ops = (r.operations || []).slice().sort((a, b) => order.indexOf(a.op) - order.indexOf(b.op));
+    for (const o of ops) {
+      setOp(d, o.panel_id, o.op, true);
+      const l = d.lines.find((x) => x.panelId === o.panel_id && x.op === o.op); if (l && !l.basis) l.basis = o.basis || '';
+    }
+    for (const e of r.extras || []) { const x = extras.find((v) => v.id === e.extra_id); if (x) { addExtra(d, x); d.lines.at(-1).basis = e.basis || ''; } }
+    for (const o of r.other_items || []) if (o.name) d.lines.push({ id: uid('l'), panelId: '', op: 'ai', cat: '工賃', name: o.name, hours: Math.max(0, num(o.hours)), qty: 1, unit: '式', price: 0, note: '', alu: false, basis: o.basis || '', ai: true });
+    d.summary = r.summary || ''; d.unknowns = r.unknowns || []; d.confidence = r.confidence || 'medium';
+    d.note = (r.assumptions || []).join('\n');
+    saveDraft();
+  } catch (e) { S.err = e.message; }
+  S.busy = ''; render();
+}
+
+// ---------- 画面: 見積作成 ----------
+function carSvg(d) {
+  const shape = (p) => {
+    const g = SHAPES[p.id]; if (!g) return '';
+    const [x, y, w, h] = g, has = d.lines.some((l) => l.panelId === p.id), nm = panelName(p, d.model);
+    const label = p.short ? (d.model === 'Model X' && p.id.startsWith('rdoor_') ? 'FWドア' : p.short) : '';
+    return `<g><rect class="p ${has ? 'has' : ''} ${S.sel === p.id ? 'sel' : ''}" data-panel="${p.id}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w, h) > 30 ? 10 : 6}" tabindex="0" role="button" aria-label="${esc(nm)}${has ? '（作業あり）' : ''}"><title>${esc(nm)}</title></rect>
+      ${label ? `<text x="${x + w / 2}" y="${y + h / 2}">${esc(label)}</text>` : ''}</g>`;
+  };
+  return `<svg class="car" viewBox="0 0 ${W} 566" role="group" aria-label="損傷箇所図">
+    <text class="dir" x="210" y="8">前</text><text class="dir" x="210" y="558">後</text>
+    <text class="dir" x="20" y="130">左</text><text class="dir" x="400" y="130">右</text>
+    ${panels.map(shape).join('')}</svg>`;
+}
+function opsPanel(d) {
+  const p = panelById(S.sel);
+  if (!p) return `<p class="muted">図のパネルをクリックして、作業を選びます。色の付いたパネルは作業が入っています。</p>`;
+  const av = opsFor(p), b = (op, label) => av.includes(op) ? `<button class="btn ${hasOp(d, p.id, op) ? 'on' : ''}" data-op="${op}" aria-pressed="${hasOp(d, p.id, op)}">${label}</button>` : '';
+  const rep = p.kind === 'bumper' ? '補修' : '鈑金';
+  return `<h3>${esc(panelName(p, d.model))}</h3><p class="muted">ボタンを押すと明細に追加、もう一度押すと取り消します。</p>
+    ${av.includes('repair_s') ? `<div class="grp"><span>${rep}（損傷の大きさ）</span><div class="row">${b('repair_s', '小（手のひら大）')}${b('repair_m', '中（A4程度）')}${b('repair_l', '大（半分以上）')}</div></div>` : ''}
+    <div class="grp"><span>交換・脱着</span><div class="row">${b('replace', '交換（部品あり）')}${b('rr', '脱着')}</div></div>
+    ${av.includes('paint') ? `<div class="grp"><span>塗装</span><div class="row">${b('paint', '塗装')}</div></div>` : ''}`;
+}
+function linesTable(d) {
+  if (!d.lines.length) return `<p class="muted" style="padding:16px 4px">明細はまだありません。損傷箇所図からパネルを選ぶか、写真をAIに読み取らせてください。</p>`;
+  const row = (l) => {
+    const labor = l.hours != null, rate = num(l.cat === '塗装' ? settings.paintRate : settings.laborRate);
+    return `<tr data-id="${l.id}">
+      <td><input data-l="name" value="${esc(l.name)}" aria-label="作業・部品名" title="${esc(l.basis || '')}"></td>
+      <td><input data-l="note" value="${esc(l.note)}" aria-label="${l.cat === '部品' ? '部品番号' : '備考'}" placeholder="${l.cat === '部品' ? '部品番号' : ''}"></td>
+      <td>${labor ? `<input class="num" data-l="hours" value="${esc(l.hours)}" inputmode="decimal" aria-label="指数">` : ''}</td>
+      <td>${labor ? '' : `<input class="num" data-l="qty" value="${esc(l.qty)}" inputmode="decimal" aria-label="数量">`}</td>
+      <td>${labor ? `<span class="muted" style="display:block;text-align:right;padding-right:8px">${yen(rate)}/h${l.alu ? ' <span class="tag">アルミ</span>' : ''}</span>`
+        : `<input class="num ${l.cat === '部品' && !num(l.price) ? 'miss' : ''}" data-l="price" value="${esc(l.price)}" inputmode="numeric" aria-label="単価" ${l.cat === '部品' && !num(l.price) ? 'placeholder="要入力"' : ''}>`}</td>
+      <td class="amt">${yen(lineAmount(l))}</td>
+      <td style="white-space:nowrap">${l.ai ? '<span class="tag w" title="マスタにない作業です。指数を確認してください">AI案</span> ' : ''}<button class="btn x" data-act="rm-line" aria-label="${esc(l.name)}を削除">×</button></td></tr>`;
+  };
+  return `<table class="lines"><thead><tr><th style="width:34%">作業・部品名</th><th>部品番号・備考</th><th style="width:70px">指数(h)</th><th style="width:64px">数量</th><th style="width:120px">単価</th><th style="width:110px;text-align:right">金額</th><th style="width:84px"></th></tr></thead><tbody>
+    ${CATS.map((c) => { const ls = d.lines.filter((l) => l.cat === c); return ls.length ? `<tr class="sec"><td colspan="7">${c}</td></tr>` + ls.map(row).join('') : ''; }).join('')}</tbody></table>`;
+}
+function totalsBox(d) {
+  const c = calc(d);
+  return `<div><span>部品代</span><span>${yen(c.sum.部品)}</span></div>
+    <div><span>工賃（鈑金・脱着・交換）</span><span>${yen(c.sum.工賃)}</span></div>
+    <div><span>塗装工賃</span><span>${yen(c.sum.塗装)}</span></div>
+    <div><span>塗料・材料代（塗装の${c.matPct}%）</span><span>${yen(c.material)}</span></div>
+    ${c.sum.その他 ? `<div><span>その他</span><span>${yen(c.sum.その他)}</span></div>` : ''}
+    ${c.discount ? `<div><span>値引き</span><span>−${yen(c.discount)}</span></div>` : ''}
+    <div><span>消費税（${esc(settings.taxRate)}%）</span><span>${yen(c.tax)}</span></div>
+    <div class="g"><span>合計（税込）</span><span>${yen(c.total)}</span></div>`;
+}
+function viewEdit() {
+  const d = S.draft, missing = d.lines.filter((l) => l.cat === '部品' && !num(l.price)).length;
+  const fld = (k, label, attr = '') => `<label class="f"><span>${label}</span><input data-d="${k}" value="${esc(d[k])}" ${attr}></label>`;
+  return `<div class="grid">
+    <div class="col">
+      <div class="card"><h2>お客様・車両 <span class="sp" style="flex:1"></span><span class="muted">No. ${esc(d.no)}</span></h2>
+        ${fld('customer', 'お客様名', 'autocomplete="off"')}
+        <label class="f"><span>車種</span><select data-d="model" data-re>${MODELS.map((m) => `<option ${d.model === m ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+        <label class="f"><span>ボディ色</span><select data-d="color" data-re>${COLORS.map(([c]) => `<option ${d.color === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>
+        <label class="f"><span>塗装区分</span><select data-d="paintType" data-re>${Object.entries(PAINT_TYPES).map(([k, v]) => `<option value="${k}" ${d.paintType === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        ${fld('year', '年式', 'placeholder="例：2023" inputmode="numeric"')}
+        ${fld('plate', '登録番号', 'placeholder="例：品川 300 あ 12-34"')}
+        ${fld('vin', '車台番号(VIN)', 'autocapitalize="characters" spellcheck="false"')}
+        ${fld('odo', '走行距離', 'placeholder="km" inputmode="numeric"')}
+        ${fld('insurer', '保険会社', 'placeholder="任意"')}
+        <label class="f" style="margin-bottom:0"><span>アルミ割増</span><span><label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-d="alu" data-re ${d.alu ? 'checked' : ''} style="width:auto;min-height:0">鈑金にアルミ割増（+${esc(settings.aluPct)}%）を付ける</label></span></label>
+      </div>
+      <div class="card"><h2>損傷写真とAI読み取り</h2>
+        <label class="drop" id="drop">ここに写真をドラッグ＆ドロップ<br>またはクリックして選択（${S.photos.length}/${MAX_PHOTOS}枚）
+          <input type="file" accept="image/*" multiple data-file="photo" hidden></label>
+        ${d.thumbs.length ? `<div class="thumbs">${d.thumbs.map((t, i) => `<div><img src="${t}" alt="写真${i + 1}">${S.photos.length ? `<button data-act="rm-photo" data-i="${i}" aria-label="写真${i + 1}を削除">×</button>` : ''}</div>`).join('')}</div>` : ''}
+        <label style="display:block;margin-top:10px" class="muted">メモ（ぶつけた状況、お客様の希望など）<textarea data-d="memo" style="margin-top:4px;font-size:14px;color:var(--ink)">${esc(d.memo)}</textarea></label>
+        <button class="btn pri" style="width:100%;margin-top:8px" data-act="ai" ${settings.apiKey && S.photos.length ? '' : 'disabled'}>写真からAIで作業案を作成</button>
+        ${!settings.apiKey ? `<p class="muted" style="margin-top:6px">AIを使うには「設定」でAPIキーを登録してください。図からの手入力はそのまま使えます。</p>`
+          : (!S.photos.length && d.thumbs.length ? `<p class="muted" style="margin-top:6px">保存済みの見積りです。AIに読み取らせるには写真を選び直してください。</p>` : '')}
+      </div>
+    </div>
+    <div class="col">
+      ${S.err ? `<div class="error" role="alert">${esc(S.err)}</div>` : ''}
+      ${S.saveWarn ? `<div class="error">ブラウザの保存領域がいっぱいで保存できませんでした。「履歴」から古い見積りを削除してください。</div>` : ''}
+      ${d.summary ? `<div class="card"><h2>AIの所見 ${d.confidence ? `<span class="tag ${d.confidence === 'high' ? '' : 'w'}">確度：${{ high: '高', medium: '中', low: '低' }[d.confidence]}</span>` : ''}</h2>
+        <p>${esc(d.summary)}</p>${d.unknowns.length ? `<p class="muted" style="margin-top:8px"><b>現車・分解で確認すること</b></p><ul style="padding-left:1.3em;font-size:13px">${d.unknowns.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+      <div class="card"><h2>損傷箇所と作業</h2>
+        <div class="work"><div id="car">${carSvg(d)}</div>
+          <div><div class="ops" id="ops">${opsPanel(d)}</div>
+            <div style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px"><span class="muted" style="display:block;margin-bottom:6px">付帯作業（クリックで追加）</span>
+              <div class="chips">${extras.map((x) => `<button class="btn" data-extra="${x.id}">＋ ${esc(x.name)}</button>`).join('')}</div></div></div></div>
+      </div>
+      <div class="card"><h2>明細 <span id="miss">${missing ? `<span class="tag w">部品代が未入力：${missing}件</span>` : ''}</span><span style="flex:1"></span>
+          <button class="btn" data-act="add-line" data-cat="部品">＋ 部品</button><button class="btn" data-act="add-line" data-cat="工賃">＋ 工賃</button><button class="btn" data-act="add-line" data-cat="その他">＋ その他</button></h2>
+        <div id="lines">${linesTable(d)}</div>
+        <div class="foot">
+          <div><label class="muted">前提条件・備考（見積書に印字されます・1行に1つ）<textarea data-d="note" style="margin-top:4px;min-height:92px;font-size:14px;color:var(--ink)">${esc(d.note)}</textarea></label></div>
+          <div><label class="f" style="grid-template-columns:1fr 130px"><span>値引き（円）</span><input class="num" data-d="discount" data-tot value="${esc(d.discount || '')}" inputmode="numeric" placeholder="0"></label>
+            <div class="totals" id="totals">${totalsBox(d)}</div>
+            <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" style="flex:1" data-act="new">新規作成</button><button class="btn pri" style="flex:2" data-act="preview" ${d.lines.length ? '' : 'disabled'}>見積書を表示・印刷</button></div></div>
+        </div>
+      </div>
+    </div></div>`;
+}
+
+// ---------- 画面: 履歴・マスタ・設定 ----------
+function viewHistory() {
+  if (!estimates.length) return `<div class="card"><p class="muted">まだ見積りがありません。作成した見積りは自動でここに保存されます。</p></div>`;
+  return `<div class="card"><table class="list"><thead><tr><th>見積番号</th><th>作成日</th><th>お客様</th><th>車両</th><th>登録番号</th><th style="text-align:right">合計（税込）</th><th></th></tr></thead><tbody>
+    ${estimates.map((e) => `<tr><td>${esc(e.no)}</td><td>${fmtDate(e.createdAt)}</td><td>${esc(e.customer || '—')}</td><td>${esc(e.model)}・${esc(e.color)}</td><td>${esc(e.plate || '—')}</td><td class="num"><b>${yen(calc(e).total)}</b></td>
+      <td style="text-align:right;white-space:nowrap"><button class="btn" data-act="open" data-id="${e.id}">開く</button> <button class="btn" data-act="copy" data-id="${e.id}">複製</button> <button class="btn x" data-act="rm-est" data-id="${e.id}" aria-label="見積 ${esc(e.no)} を削除">削除</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+function viewMaster() {
+  return `${S.info ? `<div class="notice" style="margin-bottom:14px">${esc(S.info)}</div>` : ''}
+  <div class="notice" style="margin-bottom:14px">初期の指数・料金はすべて仮のサンプルです。自社の基準に書き換えてからお使いください。変更は新しく追加する作業から反映されます。</div>
+  <div class="set">
+    <div class="card"><h2>パネル別の指数（時間）</h2><p class="muted" style="margin-bottom:8px">0 にするとその作業は選べなくなります。</p>
+      <table class="list"><thead><tr><th>パネル・部品</th><th style="width:80px">脱着</th><th style="width:80px">交換</th><th style="width:80px">塗装</th></tr></thead><tbody>
+      ${panels.map((p) => `<tr><td>${esc(p.name)}</td>${['rr', 'rp', 'paint'].map((k) => `<td><input class="num" data-pm="${k}" data-id="${p.id}" value="${esc(p[k])}" inputmode="decimal" aria-label="${esc(p.name)} ${{ rr: '脱着', rp: '交換', paint: '塗装' }[k]}"></td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="col">
+      <div class="card"><h2>付帯作業</h2><p class="muted" style="margin-bottom:8px">指数を入れると工賃（指数×レバーレート）、単価を入れると定額になります。</p>
+        <table class="list"><thead><tr><th>作業名</th><th style="width:76px">指数(h)</th><th style="width:100px">単価</th><th style="width:60px">単位</th><th style="width:40px"></th></tr></thead><tbody>
+        ${extras.map((x) => `<tr><td><input data-xm="name" data-id="${x.id}" value="${esc(x.name)}" aria-label="作業名"></td><td><input class="num" data-xm="hours" data-id="${x.id}" value="${esc(x.hours ?? '')}" inputmode="decimal" aria-label="指数"></td>
+          <td><input class="num" data-xm="price" data-id="${x.id}" value="${esc(x.price ?? '')}" inputmode="numeric" aria-label="単価"></td><td><input data-xm="unit" data-id="${x.id}" value="${esc(x.unit)}" aria-label="単位"></td>
+          <td><button class="btn x" data-act="rm-extra" data-id="${x.id}" aria-label="${esc(x.name)}を削除">×</button></td></tr>`).join('')}</tbody></table>
+        <button class="btn" style="margin-top:8px" data-act="add-extra">＋ 付帯作業を追加</button></div>
+      <div class="card"><h2>部品マスタ</h2><p class="muted" style="margin-bottom:8px">見積りで入力した部品代は、車種ごとに自動で登録されます。次回から同じ部品を交換に選ぶと価格が入ります。</p>
+        ${parts.length ? `<table class="list"><thead><tr><th style="width:100px">車種</th><th>部品名</th><th>部品番号</th><th style="width:110px">単価</th><th style="width:40px"></th></tr></thead><tbody>
+        ${parts.map((p) => `<tr><td><select data-ptm="model" data-id="${p.id}" aria-label="車種">${MODELS.map((m) => `<option ${p.model === m ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
+          <td><input data-ptm="name" data-id="${p.id}" value="${esc(p.name)}" aria-label="部品名"></td><td><input data-ptm="partNo" data-id="${p.id}" value="${esc(p.partNo)}" aria-label="部品番号"></td>
+          <td><input class="num" data-ptm="price" data-id="${p.id}" value="${esc(p.price)}" inputmode="numeric" aria-label="単価"></td><td><button class="btn x" data-act="rm-part" data-id="${p.id}" aria-label="${esc(p.name)}を削除">×</button></td></tr>`).join('')}</tbody></table>` : `<p class="muted">まだ登録がありません。</p>`}
+        <button class="btn" style="margin-top:8px" data-act="add-part">＋ 部品を追加</button></div>
+    </div></div>`;
+}
+function viewSettings() {
+  const f = (k, label, attr = '') => `<label class="f" style="grid-template-columns:170px minmax(0,1fr)"><span>${label}</span><input data-s="${k}" value="${esc(settings[k])}" ${attr}></label>`;
+  const n = (k, label) => f(k, label, 'class="num" inputmode="decimal" style="max-width:140px"');
+  return `${S.info ? `<div class="notice" style="margin-bottom:14px">${esc(S.info)}</div>` : ''}${S.err ? `<div class="error" style="margin-bottom:14px">${esc(S.err)}</div>` : ''}
+  <div class="set">
+    <div class="col">
+      <div class="card"><h2>自社情報（見積書に印字）</h2>${f('company', '会社名・屋号')}${f('address', '住所')}${f('tel', '電話番号')}${f('invoiceNo', 'インボイス登録番号', 'placeholder="T + 13桁"')}${f('staff', '担当者名')}
+        <label class="f" style="grid-template-columns:170px minmax(0,1fr);align-items:start"><span>見積書の注記</span><textarea data-s="footer" style="min-height:84px">${esc(settings.footer)}</textarea></label></div>
+      <div class="card"><h2>AI（写真読み取り）</h2>${f('apiKey', 'Anthropic APIキー', 'type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false"')}
+        <p class="muted">キーはこのパソコンのブラウザ内にだけ保存され、AIの呼び出し時にAnthropicへ直接送られます。読み取り1回ごとにAPI利用料がかかります。共用のパソコンでは登録しないでください。</p></div>
+    </div>
+    <div class="col">
+      <div class="card"><h2>料金の基準</h2><p class="muted" style="margin-bottom:8px">初期値は仮のサンプルです。</p>
+        ${n('laborRate', '工賃レバーレート（円/時間）')}${n('paintRate', '塗装レバーレート（円/時間）')}${n('aluPct', 'アルミ割増（%）')}
+        ${n('repairS', '鈑金 小の指数')}${n('repairM', '鈑金 中の指数')}${n('repairL', '鈑金 大の指数')}
+        ${n('matSolid', '材料率 ソリッド（%）')}${n('matMetallic', '材料率 メタリック（%）')}${n('matMulti', '材料率 マルチコート（%）')}
+        ${n('taxRate', '消費税率（%）')}${n('validDays', '見積有効期限（日）')}</div>
+      <div class="card"><h2>バックアップ</h2><p class="muted" style="margin-bottom:8px">見積り・マスタ・設定はこのブラウザに保存されます。閲覧データを消去すると失われるので、定期的に書き出してください（APIキーは書き出しに含まれません）。</p>
+        <div style="display:flex;gap:8px"><button class="btn" data-act="export">データを書き出す</button><label class="btn">データを読み込む<input type="file" accept="application/json,.json" data-file="import" hidden></label></div></div>
+    </div></div>`;
+}
+
+// ---------- 見積書（A4） ----------
+function viewSheet() {
+  const d = S.draft, c = calc(d), valid = new Date(d.createdAt + num(settings.validDays) * 86400000);
+  const notes = d.note.split('\n').map((s) => s.trim()).filter(Boolean), foot = String(settings.footer).split('\n').map((s) => s.trim()).filter(Boolean);
+  const row = (l) => { const labor = l.hours != null, rate = num(l.cat === '塗装' ? settings.paintRate : settings.laborRate) * (l.alu ? 1 + num(settings.aluPct) / 100 : 1);
+    return `<tr><td>${esc(l.name)}${l.note ? `<br><small>${esc(l.note)}</small>` : ''}</td><td>${labor ? esc(num(l.hours).toFixed(1)) : ''}</td><td>${labor ? '' : esc(num(l.qty)) + esc(l.unit || '')}</td><td>${yen(labor ? rate : num(l.price))}</td><td>${yen(lineAmount(l))}</td></tr>`; };
+  return `<div class="preview"><div class="tools"><button class="btn" data-act="close-preview">編集に戻る</button><button class="btn pri" data-act="print">印刷 / PDFで保存</button></div>
+  <div class="sheet">
+    <h1>御見積書</h1>
+    <div class="head"><div><div class="to">${esc(d.customer || '　　　　　　')} 様</div><div>下記のとおりお見積り申し上げます。</div></div>
+      <div class="co">見積番号：${esc(d.no)}<br>発行日：${fmtDate(d.createdAt)}<br>有効期限：${fmtDate(valid)}<br><br>
+        <b>${esc(settings.company)}</b><br>${esc(settings.address)}${settings.tel ? '<br>TEL ' + esc(settings.tel) : ''}${settings.invoiceNo ? '<br>登録番号 ' + esc(settings.invoiceNo) : ''}${settings.staff ? '<br>担当 ' + esc(settings.staff) : ''}</div></div>
+    <div class="total"><span>御見積金額（税込）</span><strong>${yen(c.total)}</strong></div>
+    <table class="veh"><tr><td>車種</td><td>Tesla ${esc(d.model)}</td><td>年式</td><td>${esc(d.year)}</td><td>登録番号</td><td>${esc(d.plate)}</td></tr>
+      <tr><td>ボディ色</td><td>${esc(d.color)}</td><td>走行距離</td><td>${d.odo ? esc(d.odo) + ' km' : ''}</td><td>車台番号</td><td>${esc(d.vin)}</td></tr></table>
+    <table class="det" style="margin-top:4mm"><thead><tr><th>作業内容・部品名</th><th style="width:14mm">指数</th><th style="width:16mm">数量</th><th style="width:24mm">単価</th><th style="width:26mm">金額</th></tr></thead><tbody>
+      ${CATS.map((cat) => { const ls = d.lines.filter((l) => l.cat === cat); return ls.length ? `<tr class="sec"><td colspan="5">${cat}</td></tr>` + ls.map(row).join('') : ''; }).join('')}</tbody></table>
+    <table class="sum">
+      <tr><td>部品代</td><td>${yen(c.sum.部品)}</td></tr><tr><td>工賃</td><td>${yen(c.sum.工賃)}</td></tr><tr><td>塗装工賃</td><td>${yen(c.sum.塗装)}</td></tr><tr><td>塗料・材料代</td><td>${yen(c.material)}</td></tr>
+      ${c.sum.その他 ? `<tr><td>その他</td><td>${yen(c.sum.その他)}</td></tr>` : ''}${c.discount ? `<tr><td>値引き</td><td>−${yen(c.discount)}</td></tr>` : ''}
+      <tr><td>小計（税抜）</td><td>${yen(c.taxable)}</td></tr><tr><td>消費税（${esc(settings.taxRate)}%）</td><td>${yen(c.tax)}</td></tr><tr class="g"><td>合計（税込）</td><td>${yen(c.total)}</td></tr></table>
+    ${notes.length || foot.length ? `<div class="notes"><h3>備考</h3><ul>${[...notes, ...foot].map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+  </div></div>`;
+}
+
+const TABS = [['edit', '見積作成'], ['history', '履歴'], ['master', 'マスタ'], ['settings', '設定']];
+function render() {
+  document.getElementById('nav').innerHTML = TABS.map(([k, l]) => `<button data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}>${l}${k === 'history' && estimates.length ? `（${estimates.length}）` : ''}</button>`).join('');
+  document.getElementById('coName').textContent = settings.company;
+  document.getElementById('main').innerHTML = { edit: viewEdit, history: viewHistory, master: viewMaster, settings: viewSettings }[S.tab]();
+  document.getElementById('overlay').innerHTML = (S.preview ? viewSheet() : '') + (S.busy ? `<div class="busy" role="status"><div class="spin"></div><p>${esc(S.busy)}</p></div>` : '');
+}
+// 明細まわりだけを描き直す（入力中のフォーカスを保つため、表の入力確定時は refreshTotals を使う）
+function renderWork() {
+  const d = S.draft;
+  document.getElementById('car').innerHTML = carSvg(d);
+  document.getElementById('ops').innerHTML = opsPanel(d);
+  document.getElementById('lines').innerHTML = linesTable(d);
+  refreshTotals();
+}
+function refreshTotals() {
+  const d = S.draft, missing = d.lines.filter((l) => l.cat === '部品' && !num(l.price)).length;
+  document.getElementById('totals').innerHTML = totalsBox(d);
+  document.getElementById('miss').innerHTML = missing ? `<span class="tag w">部品代が未入力：${missing}件</span>` : '';
+  const pv = document.querySelector('[data-act="preview"]'); if (pv) pv.disabled = !d.lines.length;
+}
+
+// ---------- イベント ----------
+document.addEventListener('click', (ev) => {
+  const t = ev.target, d = S.draft;
+  const tab = t.closest('[data-tab]');
+  if (tab) { S.tab = tab.dataset.tab; S.err = ''; S.info = ''; render(); window.scrollTo(0, 0); return; }
+  const pn = t.closest('[data-panel]');
+  if (pn) { S.sel = pn.dataset.panel; document.getElementById('car').innerHTML = carSvg(d); document.getElementById('ops').innerHTML = opsPanel(d); return; }
+  const op = t.closest('[data-op]');
+  if (op) { setOp(d, S.sel, op.dataset.op, !hasOp(d, S.sel, op.dataset.op)); saveDraft(); return renderWork(); }
+  const ex = t.closest('[data-extra]');
+  if (ex) { const x = extras.find((v) => v.id === ex.dataset.extra); if (x) { addExtra(d, x); saveDraft(); renderWork(); } return; }
+  const el = t.closest('[data-act]'); if (!el) return;
+  const id = el.dataset.id;
+  switch (el.dataset.act) {
+    case 'rm-line': d.lines = d.lines.filter((l) => l.id !== el.closest('tr').dataset.id); saveDraft(); return renderWork();
+    case 'add-line': { const cat = el.dataset.cat;
+      d.lines.push({ id: uid('l'), panelId: '', op: 'free', cat, name: '', hours: cat === '工賃' ? 1 : null, qty: 1, unit: cat === '部品' ? '個' : '式', price: 0, note: '', alu: false });
+      saveDraft(); renderWork(); const ins = document.querySelectorAll('#lines tr[data-id="' + d.lines.at(-1).id + '"] input'); if (ins[0]) ins[0].focus(); return; }
+    case 'rm-photo': S.photos.splice(+el.dataset.i, 1); d.thumbs = S.photos.map((p) => p.thumb); break;
+    case 'ai': return runAI();
+    case 'preview': saveDraft(); S.preview = true; break;
+    case 'close-preview': S.preview = false; break;
+    case 'print': window.print(); return;
+    case 'new': if (hasContent(d)) { saveDraft(); if (!confirm('新しい見積りを始めますか？（現在の内容は履歴に保存されます）')) return; }
+      S.draft = newDraft(); S.photos = []; S.sel = ''; S.err = ''; break;
+    case 'open': case 'copy': { const e = estimates.find((x) => x.id === id); if (!e) return;
+      if (hasContent(d)) saveDraft();
+      S.draft = JSON.parse(JSON.stringify(e));
+      if (el.dataset.act === 'copy') { const n = newDraft(); Object.assign(S.draft, { id: n.id, no: n.no, createdAt: n.createdAt, thumbs: [] }); S.draft.lines.forEach((l) => { l.id = uid('l'); }); }
+      S.photos = []; S.sel = ''; S.tab = 'edit'; break; }
+    case 'rm-est': if (!confirm('この見積りを削除しますか？')) return;
+      estimates = estimates.filter((x) => x.id !== id); store.set('estimates', estimates);
+      if (d.id === id) { S.draft = newDraft(); S.photos = []; } break;
+    case 'add-extra': extras.push({ id: uid('x_'), name: '', hours: null, price: 0, unit: '式' }); store.set('extras', extras); break;
+    case 'rm-extra': extras = extras.filter((x) => x.id !== id); store.set('extras', extras); break;
+    case 'add-part': parts.push({ id: uid('p'), model: d.model, name: '', partNo: '', price: 0 }); store.set('parts', parts); break;
+    case 'rm-part': parts = parts.filter((x) => x.id !== id); store.set('parts', parts); break;
+    case 'export': { const { apiKey, ...rest } = settings;
+      const blob = new Blob([JSON.stringify({ app: 'tesla-estimate', version: 1, settings: rest, panels, extras, parts, estimates }, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `tesla-estimate-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(a.href); return; }
+  }
+  render();
+});
+document.addEventListener('keydown', (ev) => { // 図のパネルをキーボードでも選べるようにする
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('[data-panel]')) { ev.preventDefault(); ev.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); const r = document.querySelector(`[data-panel="${S.sel}"]`); if (r) r.focus(); }
+  if (ev.key === 'Escape' && S.preview) { S.preview = false; render(); }
+});
+document.addEventListener('input', (ev) => {
+  const t = ev.target;
+  if (t.dataset.d && t.type !== 'checkbox' && !('re' in t.dataset)) S.draft[t.dataset.d] = t.value;
+  if (t.dataset.s) { settings[t.dataset.s] = t.value.trim(); store.set('settings', settings); }
+});
+document.addEventListener('change', async (ev) => {
+  const t = ev.target, d = S.draft;
+  if (t.dataset.file === 'photo') { const fs = [...t.files]; t.value = ''; return addPhotos(fs); }
+  if (t.dataset.file === 'import') { const f = t.files[0]; t.value = ''; if (f) importBackup(f); return; }
+  if (t.dataset.l) { // 明細の入力確定：その行の金額と合計だけ更新する
+    const tr = t.closest('tr'), l = d.lines.find((x) => x.id === tr.dataset.id), k = t.dataset.l; if (!l) return;
+    l[k] = ['hours', 'qty', 'price'].includes(k) ? Math.max(0, num(t.value)) : t.value.trim();
+    if (k === 'hours') l.ai = false;
+    if (k === 'price' || k === 'note') { learnPart(d, l); t.classList.toggle('miss', l.cat === '部品' && !num(l.price)); }
+    tr.querySelector('.amt').textContent = yen(lineAmount(l)); saveDraft(); return refreshTotals();
+  }
+  if (t.dataset.d) {
+    const k = t.dataset.d;
+    d[k] = t.type === 'checkbox' ? t.checked : ('tot' in t.dataset ? num(t.value) : t.value);
+    if (k === 'color') d.paintType = (COLORS.find(([c]) => c === d.color) || [])[1] || d.paintType;
+    if (k === 'model') { d.alu = d.model === 'Model S' || d.model === 'Model X'; // S/X はアルミ主体のボディ。3/Y は必要に応じて手動で
+      d.lines.forEach((l) => { const p = panelById(l.panelId); if (p && l.op !== 'part') l.name = l.name.replace(/^(左|右)(リアドア|ファルコンウィングドア)/, (m, s) => s + (d.model === 'Model X' ? 'ファルコンウィングドア' : 'リアドア')); }); }
+    if (k === 'alu' || k === 'model') d.lines.forEach((l) => { if (REPAIR[l.op]) { const p = panelById(l.panelId); l.alu = d.alu && p && p.kind !== 'bumper'; } });
+    if (hasContent(d)) saveDraft();
+    if ('re' in t.dataset) return render();
+    if ('tot' in t.dataset) refreshTotals();
+    return;
+  }
+  const upd = (list, key, numeric) => { const o = list.find((x) => x.id === t.dataset.id); if (!o) return;
+    o[key] = numeric.includes(key) ? (t.value.trim() === '' ? null : Math.max(0, num(t.value))) : t.value.trim(); };
+  if (t.dataset.pm) { const p = panelById(t.dataset.id); p[t.dataset.pm] = Math.max(0, num(t.value)); return store.set('panels', panels); }
+  if (t.dataset.xm) { upd(extras, t.dataset.xm, ['hours', 'price']); return store.set('extras', extras); }
+  if (t.dataset.ptm) { upd(parts, t.dataset.ptm, ['price']); return store.set('parts', parts); }
+  if (t.dataset.s === 'company') document.getElementById('coName').textContent = settings.company;
+});
+async function importBackup(file) {
+  S.err = ''; S.info = '';
+  try {
+    const j = JSON.parse(await file.text());
+    if (j.app !== 'tesla-estimate' || !Array.isArray(j.estimates)) throw new Error();
+    if (!confirm(`バックアップ（見積り${j.estimates.length}件）を読み込み、現在のデータを置き換えます。よろしいですか？`)) return;
+    settings = Object.assign({}, DEFAULT_SETTINGS, j.settings || {}, { apiKey: settings.apiKey });
+    panels = j.panels || panels; extras = j.extras || extras; parts = j.parts || []; estimates = j.estimates;
+    store.set('settings', settings); store.set('panels', panels); store.set('extras', extras); store.set('parts', parts); store.set('estimates', estimates);
+    S.draft = newDraft(); S.photos = []; S.info = 'バックアップを読み込みました。';
+  } catch { S.err = 'このファイルはバックアップとして読み込めませんでした。'; }
+  render();
+}
+// ドラッグ＆ドロップ
+document.addEventListener('dragover', (ev) => { const z = ev.target.closest && ev.target.closest('#drop'); if (z) { ev.preventDefault(); z.classList.add('over'); } });
+document.addEventListener('dragleave', (ev) => { const z = ev.target.closest && ev.target.closest('#drop'); if (z) z.classList.remove('over'); });
+document.addEventListener('drop', (ev) => { const z = ev.target.closest && ev.target.closest('#drop'); if (z) { ev.preventDefault(); addPhotos([...ev.dataTransfer.files]); } });
+
+render();
+</script>
+</body>
+</html>
