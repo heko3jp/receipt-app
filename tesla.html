@@ -297,12 +297,19 @@ function setOp(d, pid, op, on) {
 function addExtra(d, x) {
   d.lines.push({ id: uid('l'), panelId: '', op: 'x:' + x.id, cat: x.hours != null ? '工賃' : 'その他', name: x.name, hours: x.hours, qty: 1, unit: x.unit || '式', price: num(x.price), note: '', alu: false });
 }
+// 部品代は変わるので、月が替わったら（毎月1日以降）確認し直す。確認した月を部品ごとに記録する
+const monthKey = (t) => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
+const isStale = (p) => !p.checkedAt || monthKey(p.checkedAt) < monthKey(Date.now());
+const staleParts = () => parts.filter((p) => p.name && isStale(p));
+const partFor = (d, l) => parts.find((x) => x.name === l.name && x.model === d.model);
+const staleTag = (d, l) => { const m = l.cat === '部品' && num(l.price) ? partFor(d, l) : null;
+  return m && isStale(m) ? '<span class="tag w st" title="部品マスタの価格を今月まだ確認していません">価格要確認</span> ' : ''; };
 // 見積で入力した部品代を部品マスタに覚えさせる
 function learnPart(d, l) {
   if (l.cat !== '部品' || !l.name || num(l.price) <= 0) return;
   const m = parts.find((x) => x.name === l.name && x.model === d.model);
-  if (m) { m.price = num(l.price); if (l.note) m.partNo = l.note; }
-  else parts.push({ id: uid('p'), model: d.model, name: l.name, partNo: l.note || '', price: num(l.price) });
+  if (m) { m.price = num(l.price); m.checkedAt = Date.now(); if (l.note) m.partNo = l.note; }
+  else parts.push({ id: uid('p'), model: d.model, name: l.name, partNo: l.note || '', price: num(l.price), checkedAt: Date.now() });
   store.set('parts', parts);
 }
 
@@ -456,9 +463,9 @@ function linesTable(d) {
       <td>${labor ? `<span class="muted" style="display:block;text-align:right;padding-right:8px">${yen(rate)}/h${l.alu ? ' <span class="tag">アルミ</span>' : ''}</span>`
         : `<input class="num ${l.cat === '部品' && !num(l.price) ? 'miss' : ''}" data-l="price" value="${esc(l.price)}" inputmode="numeric" aria-label="単価" ${l.cat === '部品' && !num(l.price) ? 'placeholder="要入力"' : ''}>`}</td>
       <td class="amt">${yen(lineAmount(l))}</td>
-      <td style="white-space:nowrap">${l.ai ? '<span class="tag w" title="マスタにない作業です。指数を確認してください">AI案</span> ' : ''}<button class="btn x" data-act="rm-line" aria-label="${esc(l.name)}を削除">×</button></td></tr>`;
+      <td style="white-space:nowrap">${staleTag(d, l)}${l.ai ? '<span class="tag w" title="マスタにない作業です。指数を確認してください">AI案</span> ' : ''}<button class="btn x" data-act="rm-line" aria-label="${esc(l.name)}を削除">×</button></td></tr>`;
   };
-  return `<table class="lines"><thead><tr><th style="width:34%">作業・部品名</th><th>部品番号・備考</th><th style="width:70px">指数(h)</th><th style="width:64px">数量</th><th style="width:120px">単価</th><th style="width:110px;text-align:right">金額</th><th style="width:84px"></th></tr></thead><tbody>
+  return `<table class="lines"><thead><tr><th style="width:34%">作業・部品名</th><th>部品番号・備考</th><th style="width:70px">指数(h)</th><th style="width:64px">数量</th><th style="width:120px">単価</th><th style="width:110px;text-align:right">金額</th><th style="width:130px"></th></tr></thead><tbody>
     ${CATS.map((c) => { const ls = d.lines.filter((l) => l.cat === c); return ls.length ? `<tr class="sec"><td colspan="7">${c}</td></tr>` + ls.map(row).join('') : ''; }).join('')}</tbody></table>`;
 }
 function totalsBox(d) {
@@ -501,6 +508,7 @@ function viewEdit() {
     </div>
     <div class="col">
       ${S.err ? `<div class="error" role="alert">${esc(S.err)}</div>` : ''}
+      ${staleParts().length ? `<div class="notice" style="display:flex;align-items:center;gap:12px"><span style="flex:1"><b>今月の部品代の確認がまだです（${staleParts().length}件）。</b>部品代は変わることがあるので、最新の価格を確認してください。</span><button class="btn" data-tab="master">部品マスタを開く</button></div>` : ''}
       ${S.saveWarn ? `<div class="error">ブラウザの保存領域がいっぱいで保存できませんでした。「履歴」から古い見積りを削除してください。</div>` : ''}
       ${d.summary ? `<div class="card"><h2>AIの所見 ${d.confidence ? `<span class="tag ${d.confidence === 'high' ? '' : 'w'}">確度：${{ high: '高', medium: '中', low: '低' }[d.confidence]}</span>` : ''}</h2>
         <p>${esc(d.summary)}</p>${d.unknowns.length ? `<p class="muted" style="margin-top:8px"><b>現車・分解で確認すること</b></p><ul style="padding-left:1.3em;font-size:13px">${d.unknowns.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</div>` : ''}
@@ -544,13 +552,18 @@ function viewMaster() {
           <td><input class="num" data-xm="price" data-id="${x.id}" value="${esc(x.price ?? '')}" inputmode="numeric" aria-label="単価"></td><td><input data-xm="unit" data-id="${x.id}" value="${esc(x.unit)}" aria-label="単位"></td>
           <td><button class="btn x" data-act="rm-extra" data-id="${x.id}" aria-label="${esc(x.name)}を削除">×</button></td></tr>`).join('')}</tbody></table>
         <button class="btn" style="margin-top:8px" data-act="add-extra">＋ 付帯作業を追加</button></div>
-      <div class="card"><h2>部品マスタ</h2><p class="muted" style="margin-bottom:8px">見積りで入力した部品代は、車種ごとに自動で登録されます。次回から同じ部品を交換に選ぶと価格が入ります。</p>
-        ${parts.length ? `<table class="list"><thead><tr><th style="width:100px">車種</th><th>部品名</th><th>部品番号</th><th style="width:110px">単価</th><th style="width:40px"></th></tr></thead><tbody>
+      <div class="card"><h2>部品マスタ ${staleParts().length ? `<span class="tag w">今月未確認：${staleParts().length}件</span><span style="flex:1"></span><button class="btn" data-act="check-all">すべて確認済みにする</button>` : (parts.length ? '<span class="tag">今月は確認済み</span>' : '')}</h2>
+        <p class="muted" style="margin-bottom:8px">見積りで入力した部品代は、車種ごとに自動で登録されます。次回から同じ部品を交換に選ぶと価格が入ります。部品代は変わることがあるので、毎月1日になると全件が「未確認」に戻ります。最新の価格を確かめて、変わっていれば単価を直し、変わっていなければ「確認済み」を押してください。</p>
+        ${parts.length ? `<table class="list"><thead><tr><th style="width:100px">車種</th><th>部品名</th><th>部品番号</th><th style="width:100px">単価</th><th style="width:150px">最終確認</th><th style="width:40px"></th></tr></thead><tbody>
         ${parts.map((p) => `<tr><td><select data-ptm="model" data-id="${p.id}" aria-label="車種">${MODELS.map((m) => `<option ${p.model === m ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
           <td><input data-ptm="name" data-id="${p.id}" value="${esc(p.name)}" aria-label="部品名"></td><td><input data-ptm="partNo" data-id="${p.id}" value="${esc(p.partNo)}" aria-label="部品番号"></td>
-          <td><input class="num" data-ptm="price" data-id="${p.id}" value="${esc(p.price)}" inputmode="numeric" aria-label="単価"></td><td><button class="btn x" data-act="rm-part" data-id="${p.id}" aria-label="${esc(p.name)}を削除">×</button></td></tr>`).join('')}</tbody></table>` : `<p class="muted">まだ登録がありません。</p>`}
+          <td><input class="num" data-ptm="price" data-id="${p.id}" value="${esc(p.price)}" inputmode="numeric" aria-label="単価"></td><td class="chk">${chkCell(p)}</td><td><button class="btn x" data-act="rm-part" data-id="${p.id}" aria-label="${esc(p.name)}を削除">×</button></td></tr>`).join('')}</tbody></table>` : `<p class="muted">まだ登録がありません。</p>`}
         <button class="btn" style="margin-top:8px" data-act="add-part">＋ 部品を追加</button></div>
     </div></div>`;
+}
+function chkCell(p) {
+  const d = p.checkedAt ? new Date(p.checkedAt) : null, when = d ? `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}` : '未確認';
+  return isStale(p) ? `<span class="muted">${when}</span> <button class="btn" style="padding:2px 8px;min-height:26px" data-act="check-part" data-id="${p.id}">確認済み</button>` : `<span class="muted">${when} ✓</span>`;
 }
 function viewSettings() {
   const f = (k, label, attr = '') => `<label class="f" style="grid-template-columns:170px minmax(0,1fr)"><span>${label}</span><input data-s="${k}" value="${esc(settings[k])}" ${attr}></label>`;
@@ -656,7 +669,9 @@ document.addEventListener('click', (ev) => {
       if (d.id === id) { S.draft = newDraft(); S.photos = []; } break;
     case 'add-extra': extras.push({ id: uid('x_'), name: '', hours: null, price: 0, unit: '式' }); store.set('extras', extras); break;
     case 'rm-extra': extras = extras.filter((x) => x.id !== id); store.set('extras', extras); break;
-    case 'add-part': parts.push({ id: uid('p'), model: d.model, name: '', partNo: '', price: 0 }); store.set('parts', parts); break;
+    case 'add-part': parts.push({ id: uid('p'), model: d.model, name: '', partNo: '', price: 0, checkedAt: Date.now() }); store.set('parts', parts); break;
+    case 'check-part': { const o = parts.find((x) => x.id === id); if (o) o.checkedAt = Date.now(); store.set('parts', parts); break; }
+    case 'check-all': parts.forEach((o) => { o.checkedAt = Date.now(); }); store.set('parts', parts); break;
     case 'rm-part': parts = parts.filter((x) => x.id !== id); store.set('parts', parts); break;
     case 'export': { const { apiKey, ...rest } = settings;
       const blob = new Blob([JSON.stringify({ app: 'tesla-estimate', version: 1, settings: rest, panels, extras, parts, estimates }, null, 1)], { type: 'application/json' });
@@ -681,7 +696,7 @@ document.addEventListener('change', async (ev) => {
     const tr = t.closest('tr'), l = d.lines.find((x) => x.id === tr.dataset.id), k = t.dataset.l; if (!l) return;
     l[k] = ['hours', 'qty', 'price'].includes(k) ? Math.max(0, num(t.value)) : t.value.trim();
     if (k === 'hours') l.ai = false;
-    if (k === 'price' || k === 'note') { learnPart(d, l); t.classList.toggle('miss', l.cat === '部品' && !num(l.price)); }
+    if (k === 'price' || k === 'note') { learnPart(d, l); t.classList.toggle('miss', l.cat === '部品' && !num(l.price)); if (k === 'price') tr.querySelectorAll('.st').forEach((e) => e.remove()); }
     tr.querySelector('.amt').textContent = yen(lineAmount(l)); saveDraft(); return refreshTotals();
   }
   if (t.dataset.d) {
@@ -700,7 +715,9 @@ document.addEventListener('change', async (ev) => {
     o[key] = numeric.includes(key) ? (t.value.trim() === '' ? null : Math.max(0, num(t.value))) : t.value.trim(); };
   if (t.dataset.pm) { const p = panelById(t.dataset.id); p[t.dataset.pm] = Math.max(0, num(t.value)); return store.set('panels', panels); }
   if (t.dataset.xm) { upd(extras, t.dataset.xm, ['hours', 'price']); return store.set('extras', extras); }
-  if (t.dataset.ptm) { upd(parts, t.dataset.ptm, ['price']); return store.set('parts', parts); }
+  if (t.dataset.ptm) { upd(parts, t.dataset.ptm, ['price']); const o = parts.find((x) => x.id === t.dataset.id);
+    if (o && t.dataset.ptm === 'price') { o.checkedAt = Date.now(); t.closest('tr').querySelector('.chk').innerHTML = chkCell(o); } // 単価を直した＝確認した
+    return store.set('parts', parts); }
   if (t.dataset.s === 'company') document.getElementById('coName').textContent = settings.company;
 });
 async function importBackup(file) {
