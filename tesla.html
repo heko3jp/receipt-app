@@ -161,6 +161,532 @@
 <div id="overlay"></div>
 
 <script>
+/* ===== PITBOARD 概算見積の計算本体（チャットの「PITBOARD 概算見積 試作」から移植。数値・ルールは変更しない） ===== */
+// 概算見積 計算の本体（PITBOARD組み込み用の試作）
+// 車種に依存する数値は MODELS と PARTS に集め、ルールは estimate() の中にまとめる。
+(function (root) {
+  'use strict';
+  var R1 = function (x) { return Math.round(x * 10 + 1e-6) / 10; };
+
+  var MODELS = {
+    MY: { name: 'モデルY 新型（2025年〜・ジュニパー）', quarterHours: 22.5, archMould: true, tailOnePiece: true },
+    MYL: { name: 'モデルY L（2026年4月〜・6人乗り）', quarterHours: 22.5, archMould: true, tailOnePiece: true },
+    MYold: { name: 'モデルY 旧型（〜2024年）', quarterHours: 22.5, archMould: true },
+    M3: { name: 'モデル3 新型（2023年9月〜・ハイランド）', quarterHours: 22.0, archMould: false },
+    M3old: { name: 'モデル3 旧型（〜2023年8月）', quarterHours: 22.0, archMould: false },
+    MS: { name: 'モデルS（2021年〜）', archMould: false,
+      labor: { frBumperOff: 3.0, rrBumperOff: 2.65, frBumperRep: 5.0, rrBumperRep: 4.8, hoodRep: 6.0, fenderRep: 5.1,
+        frDoorRep: 7.5, rrDoorRep: 7.3, frTrim: 2.5, rrTrim: 2.0, quarterRep: 12.9, trunkRep: 7.5, trunkTrim: 3.5, tail: 0.6, mirror: 1.0, doorTrimOnly: 0.9, glass: 5.0, glassAdh: 9100, frunk: 1.5 },
+      paint: { frBumper: [9.2, 4.0, 1.0], rrBumper: [9.8, 4.0, 1.0], hood: [10.0, 4.8, 1.2], fender: [6.5, 3.8, 1.1],
+        frDoor: [8.0, 4.2, 1.1], rrDoor: [7.5, 4.0, 1.1], quarter: [9.5, 4.5, 1.1], trunk: [8.5, 4.0, 1.1] } },
+    MX: { name: 'モデルX（2021年〜）', archMould: false,
+      labor: { frBumperOff: 3.5, rrBumperOff: 2.85, frBumperRep: 5.5, rrBumperRep: 5.0, hoodRep: 5.5, fenderRep: 5.1,
+        frDoorRep: 8.5, rrDoorRep: 13.0, frTrim: 3.0, rrTrim: 4.0, quarterRep: 16.5, trunkRep: 8.5, trunkTrim: 3.5, tail: 0.6, mirror: 1.2, doorTrimOnly: 1.1, glass: 15.0, glassAdh: 18200, frunk: 1.5 },
+      paint: { frBumper: [9.2, 4.0, 1.0], rrBumper: [9.8, 4.0, 1.0], hood: [10.0, 4.8, 1.2], fender: [6.0, 4.0, 1.1],
+        frDoor: [8.2, 4.5, 1.1], rrDoor: [8.0, 4.2, 1.1], quarter: [8.5, 5.0, 1.1], trunk: [8.5, 4.0, 1.1] } }
+  };
+  MODELS.MSold = { name: 'モデルS 旧型（2016年4月〜2021年1月）', archMould: false, labor: MODELS.MS.labor, paint: MODELS.MS.paint };
+  MODELS.MXold = { name: 'モデルX 旧型（2015年9月〜2021年2月）', archMould: false, labor: MODELS.MX.labor, paint: MODELS.MX.paint };
+  // 工数（B-RIGHT工数表 2020年版）。モデル3・Yの値を基準にし、S・Xは上の labor で上書きする。取替は新品加工修正の増しを含む
+  var LABOR_3Y = { frBumperOff: 2.0, rrBumperOff: 2.0, frBumperRep: 4.0, rrBumperRep: 4.0, hoodRep: 5.0, fenderRep: 5.1,
+    frDoorRep: 7.5, rrDoorRep: 7.3, frTrim: 2.0, rrTrim: 2.0, quarterRep: 25.0, trunkRep: 7.5, trunkTrim: 2.5, tail: 0.4,
+    mirror: 1.0, doorTrimOnly: 0.8, glass: 6.7, glassAdh: 9100, frunk: 1.0 };
+
+  // 部品単価。c:true＝EPCで確認済み。それ以外は note に素性を書く。
+  var PARTS = {
+    MY: {
+      frDoorR: { p: 206230, pn: '2035501-EC-A', c: true },
+      frDoorL: { p: 226860, pn: '2035500-EC-A', c: true },
+      rrDoorR: { p: 206230, pn: '2035503-EC-A', c: true },
+      rrDoorL: { p: 206230, pn: '2035502-EC-A', c: true },
+      beltFrR: { p: 7690, pn: '2022808-21-A', c: true },
+      beltFrL: { p: 7690, pn: '2022807-21-A', c: true },
+      beltRrR: { p: 7690, pn: '2022814-21-A', c: true },
+      beltRrL: { p: 7690, pn: '2022813-21-A', c: true },
+      cameraR: { p: 17400, pn: '1637041-9R-C', c: true },
+      cameraL: { p: 19140, pn: '1637041-9L-C', c: true },
+      archFrR: { p: 5730, pn: '1937599-00-D', c: true },
+      archFrL: { p: 5730, pn: '1937597-00-D', c: true },
+      archRrR: { p: 5730, pn: '1937596-00-D', c: true },
+      archRrL: { p: 5730, pn: '1937594-00-D', c: true },
+      qGlassR: { p: 38340, pn: '1918866-21-C', c: true },
+      qGlassL: { p: 38340, note: '右の価格で仮置き' },
+      clip: { p: 410, pn: '1902378-00-B', c: true },
+      quarterR: { p: 125840, pn: '1990635-SC-A', c: true },
+      quarterL: { p: 125840, pn: '1990634-SC-A', c: true },
+      hood: { p: 225690, pn: '1932550-EC-C', c: true },
+      trunk: { p: 147950, pn: '1895730-EC-I', c: true },
+      frBumper: { p: 56940, pn: '1932380-00-F', c: true },
+      rrBumper: { p: 92940, pn: '1932601-00-F / 1932602-00-F', c: true },
+      fenderR: { p: 52610, pn: '1934345-EC-A', c: true },
+      fenderL: { p: 52610, pn: '1934344-EC-A', c: true },
+      headlampR: { p: 175780, pn: '1906104-00-D', c: true },
+      headlampL: { p: 175780, pn: '1906103-00-D', c: true },
+      mirrorR: { p: 48000, pn: '2130974-00-A', c: true },
+      mirrorL: { p: 48000, pn: '2130973-00-A', c: true },
+      frGlass: { p: 77100, pn: '1946834-00-E', note: 'モデルY LのVINで確認（共通の見込み）' },
+      tailGate: { p: 127280, pn: '1983387-00-B', note: 'モデルY LのVINで確認（共通の見込み）' },
+      wheel: { p: 55680, note: 'モデル3の価格で仮置き' },
+      wsFrL: { p: 9680, pn: '1500058-00-B', c: true },
+      wsFrR: { p: 9680, pn: '1500059-00-B', c: true },
+      wsRrL: { p: 9680, pn: '1500060-00-B', c: true },
+      wsRrR: { p: 9680, pn: '1500061-00-B', c: true }
+    },
+    M3: {
+      frDoorR: { p: 157810, pn: '1751846-EC-G', c: true },
+      frDoorL: { p: 157810, pn: '1751845-EC-G', c: true },
+      rrDoorR: { p: 157810, pn: '1751848-EC-G', c: true },
+      rrDoorL: { p: 157810, pn: '1751847-EC-G', c: true },
+      beltFrL: { p: 8150, pn: '1080681-40-K', c: true },
+      beltFrR: { p: 8150, pn: '1080684-40-K', c: true },
+      beltRrL: { p: 8150, pn: '1080745-40-L', c: true },
+      beltRrR: { p: 8150, pn: '1080748-40-L', c: true },
+      cameraR: { p: 24800, pn: '1820735-00-D', c: true },
+      cameraL: { p: 24800, pn: '1820734-00-D', c: true },
+      qGlassR: { p: 38340, note: 'モデルYの価格で仮置き' },
+      qGlassL: { p: 38340, note: 'モデルYの価格で仮置き' },
+      clip: { p: 410, note: 'モデルYの価格で仮置き' },
+      quarterR: { p: 186390, pn: '1910793-SC-B', c: true },
+      quarterL: { p: 186390, pn: '1910792-SC-B', c: true },
+      hood: { p: 128520, pn: '1714047-EC-D', c: true },
+      trunk: { p: 142410, pn: '1714928-EC-B', c: true },
+      frBumper: { p: 106340, pn: '1694314-SC-G', c: true },
+      rrBumper: { p: 99700, pn: '1582571-SC-D', c: true },
+      fenderR: { p: 48525, pn: '1714888-EC-D', c: true },
+      fenderL: { p: 53380, pn: '1714884-EC-D', c: true },
+      frGlass: { p: 82710, pn: '1774995-99-G', c: true },
+      wheel: { p: 55680, pn: '1344221-00-B', c: true },
+      wheelCover: { p: 4360, pn: '1344231-00-C', c: true },
+      headlampL: { p: 175780, pn: '1760888-00-H', c: true },
+      headlampR: { p: 175780, pn: '1760889-00-H', c: true },
+      tailL: { p: 38470, pn: '1691498-00-F', c: true },
+      tailR: { p: 38470, pn: '1691500-00-F', c: true },
+      mirrorL: { p: 42640, pn: '1592033-20-E', c: true },
+      mirrorR: { p: 42640, pn: '1592034-20-E', c: true },
+      wsFrL: { p: 8150, pn: '1090493-00-E', c: true },
+      wsFrR: { p: 8150, pn: '1090494-00-E', c: true },
+      wsRrL: { p: 8150, pn: '1090509-99-E', c: true },
+      wsRrR: { p: 8150, pn: '1090508-99-E', c: true }
+    }
+  };
+
+  // 旧型：確認できている価格だけ持ち、残りは新型の価格で仮置きする
+  function derive(base, known, note) {
+    var out = {}, k;
+    for (k in base) out[k] = { p: base[k].p, note: base[k].p ? (note || '新型の価格で仮置き') : base[k].note };
+    for (k in known) out[k] = known[k];
+    return out;
+  }
+  // 旧型・S・X：EPC（2026-11-26、国＝Japan、VINなしで閲覧）で確認した価格
+  PARTS.MYold = derive(PARTS.MY, {
+    hood: { p: 225690, pn: '1493370-EC-B', c: true },
+    frDoorL: { p: 226860, pn: '1505460-EC-A', c: true },
+    frDoorR: { p: 226860, pn: '1501462-EC-A', c: true },
+    rrDoorL: { p: 226860, pn: '1493561-EC-A', c: true },
+    rrDoorR: { p: 226860, pn: '1493562-EC-A', c: true },
+    trunk: { p: 147950, pn: '1493410-EC-B', c: true },
+    quarterL: { p: 125840, pn: '1487421-SC-F', c: true },
+    quarterR: { p: 125840, pn: '1487422-SC-F', c: true },
+    fenderL: { p: 40470, pn: '1493451-EC-D', c: true },
+    fenderR: { p: 52610, pn: '1493452-EC-D', c: true },
+    frBumper: { p: 62630, pn: '1493736-SC-C', c: true },
+    rrBumper: { p: 98030, pn: '1493735-SC-A', c: true },
+    frGlass: { p: 77100, pn: '1569190-00-E', c: true },
+    mirrorL: { p: 52800, pn: '1609790-00-E', c: true },
+    mirrorR: { p: 52800, pn: '1609791-00-E', c: true },
+    headlampL: { p: 193360, pn: '1514952-10-E', c: true },
+    headlampR: { p: 193360, pn: '1514953-10-E', c: true },
+    tailL: { p: 42640, pn: '1502086-00-D', c: true },
+    tailR: { p: 42640, pn: '1502087-00-D', c: true },
+    beltFrL: { p: 8460, pn: '1495710-40-F', c: true }, beltFrR: { p: 8460, pn: '1495711-40-F', c: true },
+    beltRrL: { p: 8460, pn: '1495720-40-E', c: true }, beltRrR: { p: 8460, pn: '1495721-40-E', c: true },
+    wsFrL: { p: 9680, pn: '1500058-00-B', c: true }, wsFrR: { p: 9680, pn: '1500059-00-B', c: true }, wsRrL: { p: 9680, pn: '1500060-00-B', c: true }, wsRrR: { p: 9680, pn: '1500061-00-B', c: true }
+  });
+  // モデルY L：工数表（2020年版）に列がないため工数はモデルYの値。部品はすべて未確認
+  PARTS.MYL = derive(PARTS.MY, {
+    frDoorR: { p: 206230, pn: '2035501-EC-A', c: true }, frDoorL: { p: 226860, pn: '2035500-EC-A', c: true },
+    rrDoorR: { p: 206230, pn: '2067985-EC-A', c: true }, rrDoorL: { p: 206230, pn: '2067969-EC-A', c: true },
+    quarterR: { p: 125840, pn: '2189366-SC-A', c: true }, quarterL: { p: 125840, pn: '2189365-SC-A', c: true },
+    hood: { p: 225690, pn: '1932550-EC-C', c: true }, trunk: { p: 164364, pn: '2180000-EC-B', c: true },
+    frBumper: { p: 56940, pn: '1932380-00-F', c: true },
+    rrBumper: { p: 92940, pn: '2070029-00-A / 2070030-00-A', c: true },
+    fenderR: { p: 52610, pn: '1934345-EC-A', c: true }, fenderL: { p: 52610, pn: '1934344-EC-A', c: true },
+    headlampR: { p: 175780, pn: '1906104-00-F', c: true }, headlampL: { p: 175780, pn: '1906103-00-F', c: true },
+    mirrorR: { p: 48000, pn: '2130974-00-A', c: true }, mirrorL: { p: 48000, pn: '2130973-00-A', c: true },
+    frGlass: { p: 77100, pn: '1946834-00-E', c: true }, tailGate: { p: 127280, pn: '1983387-00-B', c: true }
+  }, 'モデルY新型の価格で仮置き');
+  PARTS.M3old = derive(PARTS.M3, {
+    hood: { p: 87509, pn: '1081390-EC-D', c: true },
+    frDoorL: { p: 79444, pn: '1081421-EC-D', c: true },
+    frDoorR: { p: 79444, pn: '1081420-EC-D', c: true },
+    rrDoorL: { p: 79444, pn: '1081441-ST-C', c: true },
+    rrDoorR: { p: 87390, pn: '1081440-ST-C', c: true },
+    trunk: { p: 129455, pn: '1081460-EC-E', c: true },
+    quarterL: { p: 105930, pn: '1903544-SC-U', c: true },
+    quarterR: { p: 105930, pn: '1903545-SC-U', c: true },
+    fenderL: { p: 53380, pn: '1081401-EC-E', c: true },
+    fenderR: { p: 48525, pn: '1081400-EC-E', c: true },
+    frBumper: { p: 106340, pn: '1519965-SC-B', c: true },
+    rrBumper: { p: 99700, pn: '1083983-SC-A', c: true },
+    frGlass: { p: 82710, pn: '1524888-00-E', c: true },
+    mirrorL: { p: 46900, pn: '1110782-00-L', c: true },
+    mirrorR: { p: 46900, note: '左の価格で仮置き' },
+    headlampL: { p: 193360, pn: '1514952-10-E', note: '年式で違う（初期型は 1077379-00-C 58,570円）' },
+    headlampR: { p: 193360, pn: '1514953-10-E', note: '年式で違う（初期型は 1077380-00-C 58,570円）' },
+    tailL: { p: 42640, pn: '1502086-00-D', c: true },
+    tailR: { p: 42640, pn: '1502087-00-D', c: true },
+    beltFrL: { p: 8150, pn: '1080681-40-K', c: true },
+    beltFrR: { p: 8150, pn: '1080684-01-I', c: true },
+    beltRrL: { p: 8150, pn: '1080745-40-L', c: true },
+    beltRrR: { p: 8150, pn: '1080748-40-L', c: true },
+    wsFrL: { p: 8150, pn: '1090493-00-E', c: true },
+    wsFrR: { p: 8150, pn: '1090494-00-E', c: true },
+    wsRrL: { p: 8150, pn: '1090509-00-E', c: true },
+    wsRrR: { p: 8150, pn: '1090508-00-E', c: true },
+    wheel: { p: 54790, note: '実績価格（EPCで要確認）' }
+  });
+
+  PARTS.MS = {
+    hood: { p: 204100, pn: '1562730-E0-A', c: true },
+    frDoorL: { p: 185545, pn: '1584721-E0-A', c: true },
+    frDoorR: { p: 204100, pn: '1584722-E0-A', c: true },
+    rrDoorL: { p: 204100, pn: '1584771-E0-A', c: true },
+    rrDoorR: { p: 204100, pn: '1584772-E0-A', c: true },
+    trunk: { p: 117750, pn: '1671406-E0-A', c: true },
+    frBumper: { p: 158010, pn: '1750101-S0-E', c: true },
+    rrBumper: { p: 177210, pn: '1750102-S0-B', c: true },
+    fenderL: { p: 155646, pn: '1562551-E0-A', c: true },
+    fenderR: { p: 171220, pn: '1562552-E0-A', c: true },
+    mirrorL: { p: 76600, pn: '1622232-00-F', c: true },
+    mirrorR: { p: 76600, pn: '1622233-00-F', c: true },
+    headlampL: { p: 195000, pn: '1563713-00-G', c: true },
+    headlampR: { p: 195000, pn: '1563714-00-G', c: true },
+    tailL: { p: 48710, pn: '1563720-00-D', c: true },
+    tailR: { p: 48710, pn: '1563721-00-D', note: '左の価格で仮置き' },
+    wsFrL: { p: 16000, pn: '1615099-00-B', c: true },
+    wsFrR: { p: 17600, pn: '1615098-00-B', c: true },
+    frGlass: { p: 133400, pn: '2036840-00-A', note: 'EPCはVINなしだと0円表示。旧型Sの価格で仮置き' }
+  };
+  PARTS.MX = {
+    hood: { p: 175710, pn: '1570486-E0-A', c: true },
+    frDoorL: { p: 202910, pn: '1570495-E0-A', c: true },
+    frDoorR: { p: 202910, pn: '1570494-E0-A', c: true },
+    rrDoorL: { p: 270010, pn: '1028790-E0-K', c: true },
+    rrDoorR: { p: 270010, pn: '1028791-E0-K', c: true },
+    trunk: { p: 297240, pn: '1900710-E0-B', c: true },
+    frBumper: { p: 167610, pn: '1588184-S0-C', c: true },
+    rrBumper: { p: 157300, pn: '1034804-S0-E', c: true },
+    fenderL: { p: 154320, pn: '1069532-E0-N', c: true },
+    fenderR: { p: 154320, pn: '1069534-E0-N', c: true },
+    quarterL: { p: 120190, pn: '1680207-S0-A', c: true },
+    quarterR: { p: 120190, pn: '1680208-S0-A', c: true },
+    mirrorL: { p: 140870, pn: '1035182-01-K', c: true },
+    mirrorR: { p: 84750, pn: '1035183-01-K', c: true },
+    headlampR: { p: 187410, pn: '1800041-00-C', c: true },
+    headlampL: { p: 187410, pn: '1800040-00-C', note: '右の価格で仮置き' },
+    tailL: { p: 47800, pn: '1565496-00-C', c: true },
+    tailR: { p: 47800, pn: '1565497-00-C', c: true },
+    frGlass: { p: 187890, note: 'EPCはVINなしだと表示されない。旧型Xの価格で仮置き' }
+  };
+
+  // 旧型 S・X（2026-11-26、PITBOARDに登録のある車のVINでEPC確認。Sは前後バンパーのみ読めた）
+  PARTS.MXold = {
+    hood: { p: 122870, pn: '1069531-E0-A', c: true },
+    frDoorL: { p: 126296, pn: '1069535-E0-B', c: true },
+    frDoorR: { p: 126296, pn: '1069536-E0-B', c: true },
+    rrDoorL: { p: 245463, pn: '1069537-E0-A', c: true },
+    rrDoorR: { p: 270010, pn: '1069538-E0-A', c: true },
+    trunk: { p: 297240, pn: '1900710-E0-B', c: true },
+    fenderL: { p: 57222, pn: '1069532-E0-A', c: true },
+    fenderR: { p: 57222, pn: '1069534-E0-A', c: true },
+    frBumper: { p: 167610, pn: '1034837-S0-A', c: true },
+    rrBumper: { p: 143000, pn: '1034804-S0-A', c: true },
+    quarterL: { p: 109259, pn: '1073167-S0-A', c: true },
+    quarterR: { p: 109259, pn: '1034751-S0-C', c: true },
+    beltFrL: { p: 22820, pn: '1032165-88-D', c: true },
+    beltFrR: { p: 22820, pn: '1032166-88-D', c: true },
+    beltRrL: { p: 17890, pn: '1032167-88-D', c: true },
+    beltRrR: { p: 17890, pn: '1032168-88-D', c: true },
+    frGlass: { p: 187890, pn: '1105965-00-B', c: true },
+    mirrorL: { p: 77037, pn: '1035182-88-H', c: true },
+    mirrorR: { p: 77037, pn: '1035183-99-I', c: true },
+    headlampL: { p: 187407, pn: '1034322-00-C', c: true },
+    headlampR: { p: 187407, pn: '1034323-00-C', c: true }
+  };
+  PARTS.MSold = derive(PARTS.MS, {
+    frBumper: { p: 158010, pn: '1056370-S0-A', c: true },
+    rrBumper: { p: 177210, pn: '1057319-S0-A', c: true },
+    /* 2026-11-26 15時台、VIN 5YJSB7E28JF271820（2018年式）でEPC確認 */
+    hood: { p: 135160, pn: '1051875-E0-G', c: true },
+    frDoorL: { p: 115463, pn: '6006662-E0-G', c: true },
+    frDoorR: { p: 185545, pn: '6006622-E0-G', c: true },
+    rrDoorL: { p: 112130, pn: '6006394-E0-H', c: true },
+    rrDoorR: { p: 204100, pn: '1584772-E0-A', c: true },
+    trunk: { p: 128950, pn: '1031076-E0-A', c: true },
+    fenderL: { p: 171220, pn: '6008022-E0-D', c: true },
+    fenderR: { p: 171220, pn: '6008027-E0-D', c: true },
+    quarterL: { p: 128340, pn: '1031638-S0-A', c: true },
+    quarterR: { p: 128340, pn: '1020514-S0-A', c: true },
+    frGlass: { p: 133400, pn: '1061991-01-H', c: true }
+  }, 'モデルS（2021年〜）の価格で仮置き');
+
+  var PANELS = [
+    { id: 'frBumper', name: 'フロントバンパー', type: 'bumper', end: 'Fr', block: 'フロントバンパー' },
+    { id: 'hood', name: 'ボンネット', type: 'hood', block: 'ボンネット' },
+    { id: 'fenderR', name: '右フロントフェンダー', type: 'fender', side: 'R', block: 'フロントフェンダー' },
+    { id: 'fenderL', name: '左フロントフェンダー', type: 'fender', side: 'L', block: 'フロントフェンダー' },
+    { id: 'frDoorR', name: '右フロントドア', type: 'door', end: 'Fr', side: 'R', block: 'フロントドア' },
+    { id: 'frDoorL', name: '左フロントドア', type: 'door', end: 'Fr', side: 'L', block: 'フロントドア' },
+    { id: 'rrDoorR', name: '右リヤドア', type: 'door', end: 'Rr', side: 'R', block: 'リヤドア' },
+    { id: 'rrDoorL', name: '左リヤドア', type: 'door', end: 'Rr', side: 'L', block: 'リヤドア' },
+    { id: 'quarterR', name: '右クォーター', type: 'quarter', side: 'R', block: 'クォーター' },
+    { id: 'quarterL', name: '左クォーター', type: 'quarter', side: 'L', block: 'クォーター' },
+    { id: 'rrBumper', name: 'リヤバンパー', type: 'bumper', end: 'Rr', block: 'リヤバンパー' },
+    { id: 'trunk', name: 'トランク／リフトゲート', type: 'trunk', block: 'トランク' }
+  ];
+  var BLOCK_ORDER = ['フロントバンパー', 'ヘッドランプ', 'ボンネット', 'フロントガラス', 'フロントフェンダー', 'フロントドア', 'リヤドア',
+    'クォーター', 'テールランプ', 'リヤバンパー', 'トランク', 'タイヤ・ホイール', '塗装', '定型作業・諸費用'];
+  // パネル以外で、取替かどうかだけを選ぶ部品
+  var EXTRAS = [
+    { id: 'headlampR', name: '右ヘッドライト' }, { id: 'headlampL', name: '左ヘッドライト' },
+    { id: 'tailR', name: '右テールランプ' }, { id: 'tailL', name: '左テールランプ' },
+    { id: 'mirrorR', name: '右ドアミラー' }, { id: 'mirrorL', name: '左ドアミラー' },
+    { id: 'frGlass', name: 'フロントガラス' }
+  ];
+
+  // 鈑金の工数（小・中・大）。仮の値。社長の目視で直す前提。
+  var REPAIR_H = { s: 1.0, m: 2.0, l: 4.0 };
+  // 塗装指数 [主作業, 表面（ぼかし）, 新品の裏塗り割増]
+  var PAINT = {
+    frBumper: [8.5, 4.0, 1.0], rrBumper: [8.5, 4.0, 1.0], hood: [9.0, 4.5, 1.2], fender: [6.5, 4.0, 1.1],
+    frDoor: [7.5, 4.0, 1.1], rrDoor: [7.5, 4.0, 1.1], quarter: [7.5, 4.0, 1.1], trunk: [8.0, 4.0, 1.1]
+  };
+
+  var DEFAULTS = {
+    rate: 18000, materialPct: 38, pearl: false, colorClear: false,   // 概算の基本レート（2026-11-25 社長指示）
+    blendAuto: true, blendAccomp: true, archMould: true, quarterGlass: 'replace',
+    paintAdd: false, weatherstrip: true, frunk: true, bumperPrep: true, glassCalib: true, preCheck: true, fault: true, service: true, hv: true, soft: true, shortParts: true,
+    suspension: false, wheels: 0, alignment: 40000,
+    rangeOuter: 15, rangeReplace: 25, rangeSusp: 40, rangeUnconfirmed: 5
+  };
+
+  function estimate(modelId, states, optIn) {
+    var o = {}; var k;
+    for (k in DEFAULTS) o[k] = DEFAULTS[k];
+    for (k in (optIn || {})) o[k] = optIn[k];
+    var model = MODELS[modelId], parts = PARTS[modelId], X = o.extras || {};
+    var L = {}; for (k in LABOR_3Y) L[k] = LABOR_3Y[k];
+    if (model.quarterHours) L.quarterRep = model.quarterHours + 3.0;
+    for (k in (model.labor || {})) L[k] = model.labor[k];
+    var PT = model.paint || PAINT;
+    var paintKey = function (p) { return p.type === 'bumper' ? (p.end === 'Fr' ? 'frBumper' : 'rrBumper') : (p.type === 'door' ? (p.end === 'Fr' ? 'frDoor' : 'rrDoor') : p.type); };
+    var lines = [], paint = [], notes = [], outline = [];
+    var st = {}, auto = {};
+    PANELS.forEach(function (p) { st[p.id] = states[p.id] || 'none'; });
+    var worked = function (id) { return st[id] === 's' || st[id] === 'm' || st[id] === 'l' || st[id] === 'rep'; };
+
+    // 隣接パネルのぼかし（自動）
+    if (o.blendAuto) {
+      ['R', 'L'].forEach(function (s) {
+        var adj = {};
+        adj['fender' + s] = ['frDoor' + s];
+        adj['frDoor' + s] = ['fender' + s, 'rrDoor' + s];
+        adj['rrDoor' + s] = ['frDoor' + s, 'quarter' + s];
+        adj['quarter' + s] = ['rrDoor' + s];
+        Object.keys(adj).forEach(function (id) {
+          if (!worked(id)) return;
+          adj[id].forEach(function (n) { if (st[n] === 'none') { st[n] = 'blend'; auto[n] = true; } });
+        });
+        if (st['quarter' + s] === 'rep' && st.rrBumper === 'none') { st.rrBumper = 'blend'; auto.rrBumper = true; }
+      });
+    }
+
+    var disposal = 0, anyRep = false, unconfirmed = [], calib = false;
+    EXTRAS.forEach(function (x) { if (X[x.id]) anyRep = true; });
+    var work = function (block, name, h, tag) { lines.push({ block: block, kind: 'work', name: name, hours: h, amount: Math.round(h * o.rate), tag: tag || '' }); };
+    var part = function (block, name, key, qty) {
+      var d = parts[key] || { p: 0, note: '価格未確認（部品代を含まず）' };
+      qty = qty || 1;
+      if (!d.c) unconfirmed.push(name + '：' + d.note);
+      lines.push({ block: block, kind: 'part', name: name, qty: qty, unit: d.p, amount: d.p * qty, pn: d.pn || '', flag: d.c ? '' : d.note });
+    };
+    var mat = function (block, name, amt) { lines.push({ block: block, kind: 'mat', name: name, amount: amt }); };
+    var addPaint = function (name, idx, tag) { paint.push({ name: name, idx: R1(idx * (o.colorClear ? 1.3 : (o.pearl ? 1.2 : 1))), tag: tag || '' }); };
+    var lr = function (s) { return s === 'R' ? '右' : '左'; };
+
+    var frOff = false, rrOff = false, frBumperWorked = st.frBumper !== 'none', rrBumperWorked = st.rrBumper !== 'none';
+    var lamps = [], cams = [], glass = [], frDoorState = {}, doorOpened = false;
+
+    PANELS.forEach(function (p) {
+      var s = st[p.id]; if (s === 'none') return;
+      var pt = PT[paintKey(p)], B = p.block, isBlend = s === 'blend', isRep = s === 'rep';
+      var tag = auto[p.id] ? '自動' : '';
+      if (isRep) { anyRep = true; disposal++; }
+      if (isBlend) outline.push(p.name + '　塗装（隣との色合わせ）');
+      else if (isRep) outline.push(p.name + '　交換・塗装');
+      else outline.push(p.name + (p.type === 'bumper' ? '　修理・塗装' : '　鈑金修理・塗装'));
+
+      if (p.type === 'bumper') {
+        if (p.end === 'Fr') frOff = true; else rrOff = true;
+        var bOff = p.end === 'Fr' ? L.frBumperOff : L.rrBumperOff;
+        if (isRep) { work(B, p.name + ' 取替', p.end === 'Fr' ? L.frBumperRep : L.rrBumperRep); part(B, p.name + 'カバー', p.id); if (o.bumperPrep) work(B, p.name + ' 新品時バリ取修正プライマー処理', 2.0); addPaint(p.name + ' 取替塗装', pt[0]); }
+        else if (isBlend) { work(B, p.name + ' 脱着', bOff, tag); addPaint(p.name + ' ぼかし塗装', pt[1], tag); }
+        else { work(B, p.name + ' 脱着', bOff); work(B, p.name + ' 修理', REPAIR_H[s]); addPaint(p.name + ' 修正塗装', s === 's' ? pt[1] : pt[0]); }
+      }
+      if (p.type === 'hood') {
+        if (isRep) { work(B, 'ボンネット 取替（新品加工修正含む）', L.hoodRep); part(B, 'ボンネット', 'hood'); addPaint('ボンネット 取替塗装', pt[0] * pt[2]); }
+        else if (isBlend) addPaint('ボンネット ぼかし塗装', pt[1], tag);
+        else { work(B, 'ボンネット 鈑金', REPAIR_H[s]); addPaint('ボンネット 修正塗装', pt[0]); }
+      }
+      if (p.type === 'fender') {
+        if (isRep) { work(B, p.name + ' 取替（新品加工修正含む）', L.fenderRep); part(B, p.name, p.id); addPaint(p.name + ' 取替塗装', pt[0] * pt[2]); }
+        else if (isBlend) addPaint(p.name + ' ぼかし塗装', pt[1], tag);
+        else { work(B, p.name + ' 鈑金', REPAIR_H[s]); addPaint(p.name + ' 修正塗装', pt[0]); }
+        if (!isBlend || o.blendAccomp) { frOff = true; lamps.push(p.side); cams.push(p.side); }
+      }
+      if (p.type === 'door') {
+        var belt = 'belt' + p.end + p.side;
+        if (p.end === 'Fr') frDoorState[p.side] = s;
+        doorOpened = true;
+        if (isRep) {
+          work(B, p.name + 'パネル 取替（新品加工修正含む）', p.end === 'Fr' ? L.frDoorRep : L.rrDoorRep);
+          part(B, p.name + 'ASSY', p.id); if (o.weatherstrip) part(B, p.name + ' ウェザーストリップ', 'ws' + p.end + p.side); part(B, p.name + ' ベルトモール', belt); part(B, 'ドアトリムクリップ', 'clip', 8);
+          addPaint(p.name + ' 取替塗装', pt[0] * pt[2]);
+        } else if (isBlend) {
+          work(B, p.name + ' トリム・付属品脱着', p.end === 'Fr' ? L.frTrim : L.rrTrim, tag); part(B, p.name + ' ベルトモール', belt);
+          addPaint(p.name + ' ぼかし塗装', pt[1], tag);
+        } else {
+          work(B, p.name + ' 鈑金', REPAIR_H[s]); work(B, p.name + ' トリム・付属品脱着', p.end === 'Fr' ? L.frTrim : L.rrTrim);
+          part(B, p.name + ' ベルトモール', belt); part(B, 'ドアトリムクリップ', 'clip', 8);
+          addPaint(p.name + ' 修正塗装', pt[0]);
+        }
+      }
+      if (p.type === 'quarter') {
+        if (isRep) {
+          work(B, p.name + 'パネル 交換（新品加工修正含む）', L.quarterRep); part(B, p.name + ' アウターパネル', p.id);
+          work(B, 'リヤシート 脱着', 1.5); work(B, lr(p.side) + 'リヤフェンダーライナー 脱着', 0.8);
+          if (!X['tail' + p.side]) work(B, lr(p.side) + 'テールランプASSY 脱着', L.tail);
+          work(B, '車体計測', 1.0);
+          work('定型作業・諸費用', '配線・配管脱着', 1.0); work('定型作業・諸費用', '内板調色', 0.5);
+          mat('定型作業・諸費用', '内板調色 材料', 6000); mat('定型作業・諸費用', 'パネル交換時 残部補修', 8000);
+          addPaint(p.name + ' 取替塗装', pt[0] * pt[2]);
+        } else if (isBlend) addPaint(p.name + ' ぼかし塗装', pt[1], tag);
+        else { work(B, p.name + ' 鈑金', REPAIR_H[s]); addPaint(p.name + ' 修正塗装', pt[0]); }
+        if (!isBlend || o.blendAccomp) { rrOff = true; glass.push(p.side); }
+      }
+      if (p.type === 'trunk') {
+        if (isRep) { work(B, 'トランク 取替（新品加工修正含む）', L.trunkRep); part(B, 'トランクパネル', 'trunk'); addPaint('トランク 取替塗装', pt[0] * pt[2]); }
+        else if (isBlend) addPaint('トランク ぼかし塗装', pt[1], tag);
+        else { work(B, 'トランク 鈑金', REPAIR_H[s]); work(B, 'トランク 付属品脱着', L.trunkTrim); addPaint('トランク 修正塗装', pt[0]); }
+      }
+    });
+
+    // ヘッドライト取替（バンパーを外した状態での作業）と、フェンダー塗装に伴う作業
+    ['R', 'L'].forEach(function (s) { if (X['headlamp' + s]) frOff = true; });
+    if (frOff && !frBumperWorked) work('フロントバンパー', 'フロントバンパー 脱着', L.frBumperOff, '付随');
+    var anyLamp = false;
+    ['R', 'L'].forEach(function (s) {
+      if (X['headlamp' + s]) { work('ヘッドランプ', lr(s) + 'ヘッドランプ 取替', 0.6); part('ヘッドランプ', lr(s) + 'ヘッドランプASSY', 'headlamp' + s); anyLamp = true; }
+      else if (lamps.indexOf(s) >= 0) { work('ヘッドランプ', lr(s) + 'ヘッドランプ 脱着', 0.6, '付随'); anyLamp = true; }
+    });
+    if (anyLamp) work('ヘッドランプ', '光軸調整', 0.4, '付随');
+    var frontWork = ['frBumper', 'hood', 'fenderR', 'fenderL'].some(function (id) { return worked(id); }) || X.headlampR || X.headlampL;
+    if (o.frunk && frontWork) work('フロントバンパー', 'Fr フランクBOX ASSY 脱着', L.frunk);
+    cams.forEach(function (s) { work('フロントフェンダー', lr(s) + 'フェンダーカメラ 取替', 0.3, '付随・仮'); part('フロントフェンダー', lr(s) + 'フェンダーカメラ', 'camera' + s); });
+    if (cams.length) calib = true;
+    // テールランプ・ドアミラー・フロントガラスの取替
+    if (model.tailOnePiece && (X.tailR || X.tailL)) { work('テールランプ', 'テールランプ（リフトゲート一体）取替', 3.0); /* 社長指示 2026-11-26：ジュニパー・Y Lは形が全く違うため 3.0 */ part('テールランプ', 'リフトゲート用ランプASSY', 'tailGate'); }
+    ['R', 'L'].forEach(function (s) {
+      if (X['tail' + s] && !model.tailOnePiece) { work('テールランプ', lr(s) + 'テールランプASSY 取替', L.tail); part('テールランプ', lr(s) + 'テールランプASSY', 'tail' + s); }
+      if (X['mirror' + s]) {
+        var ds = frDoorState[s] || 'none';
+        if (ds === 'rep') { /* ドアパネル取替の工数にミラー交換を含む */ }
+        else { if (ds === 'none') work('フロントドア', lr(s) + 'フロントドア トリム脱着', L.doorTrimOnly, '付随'); work('フロントドア', lr(s) + 'ドアミラー 取替', L.mirror); }
+        part('フロントドア', lr(s) + 'ドアミラーASSY', 'mirror' + s);
+      }
+    });
+    if (X.frGlass) {
+      work('フロントガラス', 'フロントガラス 取替', L.glass); part('フロントガラス', 'フロントガラス', 'frGlass');
+      mat('フロントガラス', 'ガラス接着剤', L.glassAdh); disposal++; calib = true;
+    }
+    if (calib) work('定型作業・諸費用', 'カメラキャリブレーション', 3.5, '付随');
+    if (o.glassCalib && doorOpened) work('定型作業・諸費用', 'ドアガラス キャリブレーション', 1.0);
+    // クォーター塗装に伴う作業
+    if (rrOff && !rrBumperWorked) work('リヤバンパー', 'リヤバンパー 脱着', L.rrBumperOff, '付随');
+    glass.forEach(function (s) {
+      if (o.quarterGlass === 'replace') {
+        work('クォーター', lr(s) + 'クォーターガラス 取替', 2.0, '付随'); part('クォーター', lr(s) + 'クォーターガラス', 'qGlass' + s); disposal++;
+      } else work('クォーター', lr(s) + 'クォーターガラス 脱着（再使用）', 3.0, '付随');
+      mat('クォーター', 'ガラス接着剤', 4500);
+    });
+    // バンパーを外すとアーチモールは左右交換（モデルY）
+    if (model.archMould && o.archMould) {
+      if (frOff) { part('フロントバンパー', '右フロント アーチモール', 'archFrR'); part('フロントバンパー', '左フロント アーチモール', 'archFrL'); }
+      if (rrOff) { part('リヤバンパー', '右リヤ アーチモール', 'archRrR'); part('リヤバンパー', '左リヤ アーチモール', 'archRrL'); }
+    }
+    EXTRAS.forEach(function (x) { if (X[x.id]) outline.push(x.name + '　交換'); });
+    // タイヤ・ホイール
+    if (o.wheels > 0) {
+      work('タイヤ・ホイール', 'ホイール 取替', R1(0.5 * o.wheels)); part('タイヤ・ホイール', 'ホイール', 'wheel', o.wheels);
+      if (parts.wheelCover) part('タイヤ・ホイール', 'ホイールカバー', 'wheelCover', o.wheels);
+      outline.push('ホイール交換 ' + o.wheels + '本');
+    }
+    if (o.suspension) { mat('定型作業・諸費用', '4輪アライメント', o.alignment); outline.push('足回りの点検・4輪アライメント'); }
+
+    var hasWork = lines.length > 0 || paint.length > 0;
+    if (hasWork) {
+      if (o.preCheck) work('定型作業・諸費用', '入庫時コンピュータチェック及びエラー確認', 0.8);
+      if (o.hv && anyRep) work('定型作業・諸費用', '高電圧カット作業', 1.0);
+      if (o.service) work('定型作業・諸費用', 'サービスモード設定', 1.0);
+      if (o.soft && anyRep) work('定型作業・諸費用', 'ソフトウエア再インストール', 1.0);
+      if (o.fault) work('定型作業・諸費用', 'フォルトメモリークリア及び完成検査', 1.8);
+      if (o.shortParts) mat('定型作業・諸費用', 'ショートパーツ', 6000);
+      if (disposal) mat('定型作業・諸費用', '産業廃棄物処理 ' + disposal + '点', 3000 * disposal);
+    }
+    if (paint.length && o.paintAdd) { paint.push({ name: '加算基礎数値', idx: 3.3, tag: '' }); paint.push({ name: 'ブース加算', idx: 0.5, tag: '' }); }
+
+    var sum = function (kind) { return lines.filter(function (l) { return l.kind === kind; }).reduce(function (a, l) { return a + l.amount; }, 0); };
+    var hours = R1(lines.filter(function (l) { return l.kind === 'work'; }).reduce(function (a, l) { return a + l.hours; }, 0));
+    var labor = Math.round(hours * o.rate);
+    var paintIdx = R1(paint.reduce(function (a, p) { return a + p.idx; }, 0));
+    var paintLabor = Math.round(paintIdx * o.rate);
+    var paintMat = Math.round(paintLabor * o.materialPct / 100);
+    var partsAmt = sum('part'), matAmt = sum('mat');
+    var sub = labor + partsAmt + matAmt + paintLabor + paintMat;
+    var total = Math.floor(sub * 1.1);
+
+    var pct = o.suspension ? o.rangeSusp : (anyRep ? o.rangeReplace : o.rangeOuter);
+    if (unconfirmed.length) pct += o.rangeUnconfirmed;
+    var low = Math.round(total / 10000), high = Math.ceil(total * (1 + pct / 100) / 10000);
+    if (o.suspension) notes.push('足回り・内部の骨格は、分解したあとに確定します。');
+    lines.sort(function (a, b) { return BLOCK_ORDER.indexOf(a.block) - BLOCK_ORDER.indexOf(b.block); });
+
+    return {
+      model: model.name, lines: lines, paint: paint, outline: outline, notes: notes, unconfirmed: unconfirmed,
+      hours: hours, labor: labor, parts: partsAmt, materials: matAmt, paintIdx: paintIdx, paintLabor: paintLabor,
+      paintMat: paintMat, subtotal: sub, total: total, rangePct: pct, low: low, high: high, hasWork: hasWork, auto: auto, st: st
+    };
+  }
+
+  // 答え合わせ用：過去の見積と同じ条件
+  var CASES = [
+    { id: '3788', label: '來生様 鈑金修正版（モデルY 新型）', model: 'MY', expect: 954822,
+      states: { frDoorR: 'm', rrDoorR: 'm' },
+      opt: { rate: 20000, materialPct: 28, paintAdd: true, weatherstrip: false, frunk: false, bumperPrep: false, glassCalib: false, preCheck: false, blendAccomp: false, fault: false, service: false, hv: false, soft: false, shortParts: false } },
+    { id: '3789', label: '來生様 前後ドア交換版（モデルY 新型）', model: 'MY', expect: 1981760,
+      states: { frDoorR: 'rep', rrDoorR: 'rep' },
+      opt: { rate: 20000, materialPct: 28, paintAdd: true, weatherstrip: false, frunk: false, bumperPrep: false, glassCalib: false, preCheck: false, service: false, hv: false, soft: false, shortParts: false } },
+    { id: '3766', label: '相場様 左側面・交換（モデル3 新型）', model: 'M3', expect: 2382523, diffNote: 'リヤドアのベルトモールとトリムクリップ。11/18に加えたルールの分',
+      states: { rrDoorL: 'rep', quarterL: 'rep' },
+      opt: { rate: 20000, materialPct: 28, paintAdd: true, weatherstrip: false, frunk: false, bumperPrep: false, glassCalib: false, preCheck: false, quarterGlass: 'reuse', wheels: 1 } }
+  ];
+
+  var api = { estimate: estimate, EXTRAS: EXTRAS, MODELS: MODELS, PARTS: PARTS, PANELS: PANELS, BLOCK_ORDER: BLOCK_ORDER, DEFAULTS: DEFAULTS, CASES: CASES, REPAIR_H: REPAIR_H };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Gaisan = api;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+<script>
 'use strict';
 /* =========================================================
    テスラ鈑金見積（パソコン用）
@@ -234,9 +760,10 @@ const store = {
 };
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const DEFAULT_SETTINGS = {
-  apiKey: '', company: '', address: '', tel: '', invoiceNo: '', staff: '',
-  laborRate: 10000, paintRate: 10000, aluPct: 30, repairS: 1.5, repairM: 3.5, repairL: 6.0,
-  matSolid: 20, matMetallic: 25, matMulti: 35, taxRate: 10, validDays: 30,
+  apiKey: '', company: 'セノキモータース', address: '', tel: '', invoiceNo: '', staff: '',
+  laborRate: 18000, paintRate: 18000, aluPct: 30, repairS: 1.5, repairM: 3.5, repairL: 6.0,
+  matSolid: 38, matMetallic: 38, matMulti: 38, taxRate: 10, validDays: 30,
+  pbRate: 18000, pbMatPct: 38, pbOpt: {},
   footer: '本見積は外観の確認に基づくものです。分解後に内部損傷が見つかった場合は、ご連絡のうえ再見積りいたします。\n部品価格は見積時点のもので、変更になる場合があります。',
 };
 let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('settings', {}));
@@ -248,11 +775,13 @@ let extras = store.get('extras', null) || JSON.parse(JSON.stringify(DEFAULT_EXTR
 let parts = store.get('parts', []);         // 部品マスタ {id, model, name, partNo, price}
 let estimates = store.get('estimates', []);
 
+const newPb = () => ({ states: {}, extras: {}, wheels: 0, suspension: false, paint: '' });
 const newDraft = () => {
   const d = new Date(), ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   const seq = estimates.filter((e) => (e.no || '').startsWith(ymd)).length + 1;
   return { id: uid('e'), createdAt: Date.now(), no: `${ymd}-${String(seq).padStart(2, '0')}`, customer: '', model: 'Model 3', year: '', color: COLORS[0][0], paintType: COLORS[0][1],
-    vin: '', plate: '', odo: '', insurer: '', memo: '', alu: false, lines: [], note: '', summary: '', unknowns: [], confidence: '', discount: 0, thumbs: [] };
+    vin: '', plate: '', odo: '', insurer: '', memo: '', alu: false, lines: [], note: '', summary: '', unknowns: [], confidence: '', discount: 0, thumbs: [],
+    pbModel: 'M3', pb: newPb(), matPct: null };
 };
 const S = { tab: 'edit', draft: newDraft(), photos: [], sel: '', busy: '', err: '', info: '', preview: false, xfer: false, xferDone: {}, copied: {}, saveWarn: false };
 
@@ -267,14 +796,18 @@ const panelName = (p, model) => (model === 'Model X' && p.id.startsWith('rdoor_'
 const CATS = ['部品', '工賃', '塗装', 'その他'];
 const REPAIR = { repair_s: ['小', 'repairS'], repair_m: ['中', 'repairM'], repair_l: ['大', 'repairL'] };
 
+function lineRate(l) {
+  if (l.rate != null) return num(l.rate);
+  return num(l.cat === '塗装' ? settings.paintRate : settings.laborRate) * (l.alu ? 1 + num(settings.aluPct) / 100 : 1);
+}
 function lineAmount(l) {
-  if (l.hours != null) return Math.round(num(l.hours) * num(l.cat === '塗装' ? settings.paintRate : settings.laborRate) * (l.alu ? 1 + num(settings.aluPct) / 100 : 1));
+  if (l.hours != null) return Math.round(num(l.hours) * lineRate(l));
   return Math.round(num(l.qty) * num(l.price));
 }
 function calc(d) {
   const sum = { 部品: 0, 工賃: 0, 塗装: 0, その他: 0 };
   for (const l of d.lines) sum[l.cat] += lineAmount(l);
-  const matPct = num({ solid: settings.matSolid, metallic: settings.matMetallic, multi: settings.matMulti }[d.paintType]);
+  const matPct = d.matPct != null ? num(d.matPct) : num({ solid: settings.matSolid, metallic: settings.matMetallic, multi: settings.matMulti }[d.paintType]);
   const material = Math.round(sum.塗装 * matPct / 100);
   const subtotal = sum.部品 + sum.工賃 + sum.塗装 + sum.その他 + material;
   const discount = Math.min(Math.max(num(d.discount), 0), subtotal);
@@ -328,19 +861,79 @@ function addExtra(d, x) {
 const monthKey = (t) => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); };
 const isStale = (p) => !p.checkedAt || monthKey(p.checkedAt) < monthKey(Date.now());
 const staleParts = () => parts.filter((p) => p.name && isStale(p));
-const partFor = (d, l) => parts.find((x) => x.name === l.name && x.model === d.model);
+const partFor = (d, l) => { const c = parts.filter((x) => x.name === l.name && x.model === d.model);
+  return c.find((x) => d.pbModel && x.variant === d.pbModel) || c.find((x) => !x.variant || !d.pbModel); };
 const staleTag = (d, l) => { const m = l.cat === '部品' && num(l.price) ? partFor(d, l) : null;
   return m && isStale(m) ? '<span class="tag w st" title="部品マスタの価格を今月まだ確認していません">価格要確認</span> ' : ''; };
 // 見積で入力した部品代を部品マスタに覚えさせる
 function learnPart(d, l) {
   if (l.cat !== '部品' || !l.name || num(l.price) <= 0) return;
-  const m = parts.find((x) => x.name === l.name && x.model === d.model);
+  const m = partFor(d, l);
   if (m) { m.price = num(l.price); m.checkedAt = Date.now(); if (l.note) m.partNo = l.note; }
-  else parts.push({ id: uid('p'), model: d.model, name: l.name, partNo: l.note || '', price: num(l.price), checkedAt: Date.now() });
+  else parts.push({ id: uid('p'), model: d.model, variant: d.pbModel || '', name: l.name, partNo: l.note || '', price: num(l.price), checkedAt: Date.now() });
   store.set('parts', parts);
 }
 
 // ---------- 画像 ----------
+// ---------- PITBOARD ルール（B-RIGHT工数・EPC部品価格・社長の見積ルール） ----------
+const PB = window.Gaisan;
+const PB_TO_MODEL = { MY: 'Model Y', MYL: 'Model Y', MYold: 'Model Y', M3: 'Model 3', M3old: 'Model 3', MS: 'Model S', MSold: 'Model S', MX: 'Model X', MXold: 'Model X' };
+const PB_DEFAULT_OF = { 'Model Y': 'MY', 'Model 3': 'M3', 'Model S': 'MS', 'Model X': 'MX' };
+// 図のパネル → PITBOARD のパネル・取替部品
+const PB_PANEL = { fbumper: 'frBumper', hood: 'hood', ffender_r: 'fenderR', ffender_l: 'fenderL', fdoor_r: 'frDoorR', fdoor_l: 'frDoorL',
+  rdoor_r: 'rrDoorR', rdoor_l: 'rrDoorL', quarter_r: 'quarterR', quarter_l: 'quarterL', rbumper: 'rrBumper', gate: 'trunk' };
+const PB_EXTRA = { hl_r: 'headlampR', hl_l: 'headlampL', tl_r: 'tailR', tl_l: 'tailL', mirror_r: 'mirrorR', mirror_l: 'mirrorL', fglass: 'frGlass' };
+const PB_STATES = [['none', 'なし'], ['s', '鈑金 小'], ['m', '鈑金 中'], ['l', '鈑金 大'], ['rep', '交換'], ['blend', 'ぼかし塗装']];
+const PB_TOGGLES = [['blendAuto', '隣のパネルのぼかし塗装を自動で入れる'], ['blendAccomp', 'ぼかしだけのフェンダー・クォーターにも付随作業を入れる'],
+  ['archMould', 'バンパー脱着時にアーチモールを左右交換（モデルY）'], ['qGlassRep', 'クォーターガラスは交換（外すと再使用 3.0）'],
+  ['preCheck', '入庫時コンピュータチェック及びエラー確認 0.8'], ['weatherstrip', 'ドア交換時はウェザーストリップも交換（部品のみ）'],
+  ['frunk', 'Fr フランクBOX ASSY 脱着（前まわりの取替・鈑金のとき）'], ['bumperPrep', 'バンパー新品時 バリ取修正プライマー処理 2.0'],
+  ['glassCalib', 'ドアガラス キャリブレーション 1.0'], ['service', 'サービスモード設定 1.0'], ['fault', 'フォルトメモリークリア及び完成検査 1.8'],
+  ['hv', '高電圧カット 1.0（取替があるとき）'], ['soft', 'ソフト再インストール 1.0（取替があるとき）'], ['shortParts', 'ショートパーツ 6,000円'],
+  ['paintAdd', '塗装の加算基礎数値 3.3・ブース加算 0.5']];
+const PB_CHECKED = Date.parse('2026-11-26T12:00:00+09:00'); // PITBOARD の部品価格を EPC で確認した日
+const pbOf = (d) => (d.pb = d.pb || newPb());
+function pbToggle(k) { const t = settings.pbOpt || {}; if (k in t) return !!t[k]; return k === 'qGlassRep' ? PB.DEFAULTS.quarterGlass === 'replace' : !!PB.DEFAULTS[k]; }
+function pbOpts(d) {
+  const pb = pbOf(d), o = { rate: num(settings.pbRate) || PB.DEFAULTS.rate, materialPct: settings.pbMatPct === '' ? PB.DEFAULTS.materialPct : num(settings.pbMatPct),
+    extras: pb.extras, wheels: num(pb.wheels), suspension: !!pb.suspension, pearl: pb.paint === 'pearl', colorClear: pb.paint === 'cc' };
+  for (const [k] of PB_TOGGLES) if (k !== 'qGlassRep') o[k] = pbToggle(k);
+  o.quarterGlass = pbToggle('qGlassRep') ? 'replace' : 'reuse';
+  return o;
+}
+// PITBOARD の計算結果を明細の行にする（金額は行ごとのレートで計算するので PITBOARD の合計と一致する）
+function pbToLines(r, rate) {
+  const base = () => ({ id: uid('l'), panelId: '', op: 'pb', qty: 1, unit: '式', price: 0, note: '', alu: false });
+  const out = r.lines.map((l) => l.kind === 'work' ? { ...base(), cat: '工賃', name: l.name, hours: l.hours, rate, tagx: l.tag }
+    : l.kind === 'part' ? { ...base(), cat: '部品', name: l.name, hours: null, qty: l.qty, unit: '個', price: l.unit, note: l.pn, flag: l.flag }
+    : { ...base(), cat: 'その他', name: l.name, hours: null, price: l.amount });
+  for (const p of r.paint) out.push({ ...base(), cat: '塗装', name: p.name, hours: p.idx, rate, tagx: p.tag });
+  return out;
+}
+function pbApply(d) {
+  if (!d.pbModel || !PB.MODELS[d.pbModel]) return;
+  const o = pbOpts(d), r = PB.estimate(d.pbModel, pbOf(d).states, o), lines = pbToLines(r, o.rate);
+  // 部品マスタに価格があればそれを使う（毎月の確認で直した価格）。無ければ PITBOARD の価格を登録して、月次確認の対象にする
+  for (const l of lines) {
+    if (l.cat !== '部品') continue;
+    const m = partFor(d, l);
+    if (m) { if (num(m.price)) { l.price = num(m.price); if (m.partNo) l.note = m.partNo; if (m.checkedAt) l.flag = ''; } }
+    else if (num(l.price)) parts.push({ id: uid('p'), model: d.model, variant: d.pbModel, name: l.name, partNo: l.note || '', price: num(l.price), checkedAt: l.flag ? null : PB_CHECKED });
+  }
+  store.set('parts', parts);
+  d.lines = [...lines, ...d.lines.filter((l) => l.op !== 'pb')];
+  d.matPct = o.materialPct;
+  d.pbInfo = { pct: r.rangePct, auto: r.auto, outline: r.outline, notes: r.notes, unconfirmed: r.unconfirmed.length };
+}
+function pbOff(d) { d.pbModel = ''; d.matPct = null; d.pbInfo = null; d.lines = d.lines.filter((l) => l.op !== 'pb'); }
+const pbHas = (d, tid) => { if (!d.pbModel) return false; const pb = pbOf(d);
+  return PB_PANEL[tid] ? ((pb.states[PB_PANEL[tid]] || 'none') !== 'none' || !!(d.pbInfo && d.pbInfo.auto && d.pbInfo.auto[PB_PANEL[tid]])) : !!(PB_EXTRA[tid] && pb.extras[PB_EXTRA[tid]]); };
+// 過去の見積で答え合わせ（PITBOARD と同じ条件で計算し、このソフトの明細・合計の出し方で合計を出す）
+function pbCases() {
+  return PB.CASES.map((c) => { const o = Object.assign({}, PB.DEFAULTS, c.opt), r = PB.estimate(c.model, c.states, o);
+    const got = calc({ lines: pbToLines(r, o.rate), matPct: o.materialPct, discount: 0 }).total; return { c, got, diff: got - c.expect }; });
+}
+
 function scaleImage(file, maxEdge, quality) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), img = new Image();
@@ -447,6 +1040,20 @@ async function runAI() {
     }
     for (const e of r.extras || []) { const x = extras.find((v) => v.id === e.extra_id); if (x) { addExtra(d, x); d.lines.at(-1).basis = e.basis || ''; } }
     for (const o of r.other_items || []) if (o.name) d.lines.push({ id: uid('l'), panelId: '', op: 'ai', cat: '工賃', name: o.name, hours: Math.max(0, num(o.hours)), qty: 1, unit: '式', price: 0, note: '', alu: false, basis: o.basis || '', ai: true });
+    if (d.pbModel) { // 図のパネル・ライト類は PITBOARD ルールに渡す。定型作業は PITBOARD 側で入るので AI の付帯作業からは外す
+      const pb = pbOf(d), rank = { none: 0, blend: 1, s: 2, m: 3, l: 4, rep: 5 }, st = {};
+      pb.extras = {};
+      for (const o of r.operations || []) {
+        const pid = PB_PANEL[o.panel_id], xid = PB_EXTRA[o.panel_id];
+        const v = { replace: 'rep', repair_l: 'l', repair_m: 'm', repair_s: 's', paint: 'blend' }[o.op];
+        if (pid && v && rank[v] > rank[st[pid] || 'none']) st[pid] = v;
+        if (xid && o.op === 'replace') pb.extras[xid] = true;
+      }
+      pb.states = st;
+      if ((r.extras || []).some((e) => e.extra_id === 'x_align')) pb.suspension = true;
+      d.lines = d.lines.filter((l) => !PB_PANEL[l.panelId] && !PB_EXTRA[l.panelId] && !['x:x_hv', 'x:x_lv', 'x:x_adas', 'x:x_diag', 'x:x_short', 'x:x_waste', 'x:x_align'].includes(l.op));
+      pbApply(d);
+    }
     d.summary = r.summary || ''; d.unknowns = r.unknowns || []; d.confidence = r.confidence || 'medium';
     d.note = (r.assumptions || []).join('\n');
     saveDraft();
@@ -458,7 +1065,7 @@ async function runAI() {
 function carSvg(d) {
   const shape = (p) => {
     const g = SHAPES[p.id]; if (!g) return '';
-    const [x, y, w, h] = g, has = d.lines.some((l) => l.panelId === p.id), nm = panelName(p, d.model);
+    const [x, y, w, h] = g, has = d.lines.some((l) => l.panelId === p.id) || pbHas(d, p.id), nm = panelName(p, d.model);
     const label = p.short ? (d.model === 'Model X' && p.id.startsWith('rdoor_') ? 'FWドア' : p.short) : '';
     return `<g><rect class="p ${has ? 'has' : ''} ${S.sel === p.id ? 'sel' : ''}" data-panel="${p.id}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w, h) > 30 ? 10 : 6}" tabindex="0" role="button" aria-label="${esc(nm)}${has ? '（作業あり）' : ''}"><title>${esc(nm)}</title></rect>
       ${label ? `<text x="${x + w / 2}" y="${y + h / 2}">${esc(label)}</text>` : ''}</g>`;
@@ -471,6 +1078,17 @@ function carSvg(d) {
 function opsPanel(d) {
   const p = panelById(S.sel);
   if (!p) return `<p class="muted">図のパネルをクリックして、作業を選びます。色の付いたパネルは作業が入っています。</p>`;
+  if (d.pbModel && PB_PANEL[p.id]) { // PITBOARD ルール：パネルの状態を選ぶと、付随作業・部品・塗装まで自動で入る
+    const pid = PB_PANEL[p.id], cur = pbOf(d).states[pid] || 'none', auto = d.pbInfo && d.pbInfo.auto && d.pbInfo.auto[pid];
+    return `<h3>${esc(panelName(p, d.model))}</h3><p class="muted">PITBOARD ルールで計算します。付随作業・部品・塗装は自動で入ります。${auto ? '<br><b>今は隣のパネルの作業に合わせて、ぼかし塗装が自動で入っています。</b>' : ''}</p>
+      <div class="grp"><span>修理方法</span><div class="row">${PB_STATES.map(([v, l]) => `<button class="btn ${cur === v ? 'on' : ''}" data-pbs="${pid}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div></div>
+      <p class="muted" style="margin-top:8px">鈑金の小・中・大は ${PB.REPAIR_H.s}／${PB.REPAIR_H.m}／${PB.REPAIR_H.l} 時間です。</p>`;
+  }
+  if (d.pbModel && PB_EXTRA[p.id]) {
+    const xid = PB_EXTRA[p.id], on = !!pbOf(d).extras[xid];
+    return `<h3>${esc(panelName(p, d.model))}</h3><p class="muted">PITBOARD ルールで計算します。交換に伴う作業も自動で入ります。</p>
+      <div class="grp"><span>交換</span><div class="row"><button class="btn ${on ? 'on' : ''}" data-pbx="${xid}" aria-pressed="${on}">交換する</button></div></div>`;
+  }
   const av = opsFor(p), b = (op, label) => av.includes(op) ? `<button class="btn ${hasOp(d, p.id, op) ? 'on' : ''}" data-op="${op}" aria-pressed="${hasOp(d, p.id, op)}">${label}</button>` : '';
   const rep = p.kind === 'bumper' ? '補修' : '鈑金';
   return `<h3>${esc(panelName(p, d.model))}</h3><p class="muted">ボタンを押すと明細に追加、もう一度押すと取り消します。</p>
@@ -481,16 +1099,16 @@ function opsPanel(d) {
 function linesTable(d) {
   if (!d.lines.length) return `<p class="muted" style="padding:16px 4px">明細はまだありません。損傷箇所図からパネルを選ぶか、写真をAIに読み取らせてください。</p>`;
   const row = (l) => {
-    const labor = l.hours != null, rate = num(l.cat === '塗装' ? settings.paintRate : settings.laborRate);
+    const labor = l.hours != null, rate = lineRate(l);
     return `<tr data-id="${l.id}">
       <td><input data-l="name" value="${esc(l.name)}" aria-label="作業・部品名" title="${esc(l.basis || '')}"></td>
       <td><input data-l="note" value="${esc(l.note)}" aria-label="${l.cat === '部品' ? '部品番号' : '備考'}" placeholder="${l.cat === '部品' ? '部品番号' : ''}"></td>
       <td>${labor ? `<input class="num" data-l="hours" value="${esc(l.hours)}" inputmode="decimal" aria-label="指数">` : ''}</td>
       <td>${labor ? '' : `<input class="num" data-l="qty" value="${esc(l.qty)}" inputmode="decimal" aria-label="数量">`}</td>
-      <td>${labor ? `<span class="muted" style="display:block;text-align:right;padding-right:8px">${yen(rate)}/h${l.alu ? ' <span class="tag">アルミ</span>' : ''}</span>`
+      <td>${labor ? `<span class="muted" style="display:block;text-align:right;padding-right:8px">${yen(rate)}/h${l.alu && l.rate == null ? ' <span class="tag">アルミ</span>' : ''}</span>`
         : `<input class="num ${l.cat === '部品' && !num(l.price) ? 'miss' : ''}" data-l="price" value="${esc(l.price)}" inputmode="numeric" aria-label="単価" ${l.cat === '部品' && !num(l.price) ? 'placeholder="要入力"' : ''}>`}</td>
       <td class="amt">${yen(lineAmount(l))}</td>
-      <td style="white-space:nowrap">${staleTag(d, l)}${l.ai ? '<span class="tag w" title="マスタにない作業です。指数を確認してください">AI案</span> ' : ''}<button class="btn x" data-act="rm-line" aria-label="${esc(l.name)}を削除">×</button></td></tr>`;
+      <td style="white-space:nowrap">${l.flag && l.cat === '部品' ? `<span class="tag w" title="${esc(l.flag)}">価格未確認</span> ` : ''}${l.tagx ? `<span class="tag" title="PITBOARDのルールで自動で入った作業">${esc(l.tagx)}</span> ` : ''}${staleTag(d, l)}${l.ai ? '<span class="tag w" title="マスタにない作業です。指数を確認してください">AI案</span> ' : ''}<button class="btn x" data-act="rm-line" aria-label="${esc(l.name)}を削除">×</button></td></tr>`;
   };
   return `<table class="lines"><thead><tr><th style="width:34%">作業・部品名</th><th>部品番号・備考</th><th style="width:70px">指数(h)</th><th style="width:64px">数量</th><th style="width:120px">単価</th><th style="width:110px;text-align:right">金額</th><th style="width:130px"></th></tr></thead><tbody>
     ${CATS.map((c) => { const ls = d.lines.filter((l) => l.cat === c); return ls.length ? `<tr class="sec"><td colspan="7">${c}</td></tr>` + ls.map(row).join('') : ''; }).join('')}</tbody></table>`;
@@ -504,7 +1122,22 @@ function totalsBox(d) {
     ${c.sum.その他 ? `<div><span>その他</span><span>${yen(c.sum.その他)}</span></div>` : ''}
     ${c.discount ? `<div><span>値引き</span><span>−${yen(c.discount)}</span></div>` : ''}
     <div><span>消費税（${esc(settings.taxRate)}%）</span><span>${yen(c.tax)}</span></div>
-    <div class="g"><span>合計（税込）</span><span>${yen(c.total)}</span></div>`;
+    <div class="g"><span>合計（税込）</span><span>${yen(c.total)}</span></div>
+    ${d.pbModel && d.pbInfo && c.total ? `<div style="border-top:0;color:var(--sub)"><span>お客様に伝える目安（幅＋${d.pbInfo.pct}%）</span><span>約${Math.round(c.total / 10000)}〜${Math.ceil(c.total * (1 + d.pbInfo.pct / 100) / 10000)}万円</span></div>` : ''}`;
+}
+function pbCard(d) {
+  const pb = pbOf(d), on = !!d.pbModel;
+  const opts = Object.keys(PB.MODELS).map((k) => `<option value="${k}" ${d.pbModel === k ? 'selected' : ''}>${esc(PB.MODELS[k].name)}</option>`).join('');
+  return `<div class="card"><h2>PITBOARD ルール <span class="tag">B-RIGHT工数・EPC部品価格・社長ルール</span></h2>
+    <label class="f"><span>型式</span><select data-pbm><option value="" ${on ? '' : 'selected'}>使わない（マスタの指数で手入力）</option>${opts}</select></label>
+    ${on ? `<p class="muted" style="margin:-2px 0 10px">下の図でパネルを選び、修理方法（鈑金 小・中・大／交換／ぼかし塗装）を押してください。ライト・ミラー・フロントガラスは図で選んで「交換する」を押します。</p>
+      <label class="f"><span>ホイール交換</span><input class="num" data-pbw value="${esc(pb.wheels || '')}" inputmode="numeric" placeholder="0" style="max-width:90px"></label>
+      <label class="f"><span>塗装の割増</span><select data-pbpaint><option value="" ${!pb.paint ? 'selected' : ''}>なし</option><option value="pearl" ${pb.paint === 'pearl' ? 'selected' : ''}>3コートパール（塗装20％増し）</option><option value="cc" ${pb.paint === 'cc' ? 'selected' : ''}>カラークリアー・マルチコート（塗装30％増し）</option></select></label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-pbsus ${pb.suspension ? 'checked' : ''} style="width:auto;min-height:0">タイヤ・足回り・骨格に近い損傷がある（4輪アライメントを入れ、幅を広げます）</label>
+      ${d.pbInfo && d.pbInfo.unconfirmed ? `<p class="muted" style="margin-top:8px">価格が未確認の部品が ${d.pbInfo.unconfirmed} 件あります（明細の「価格未確認」）。</p>` : ''}
+      <p class="muted" style="margin-top:8px">パネルの選択を変えると、PITBOARD ルールの明細は作り直されます。手で追加した明細は残ります。レートや定型作業の入れ方は「設定」で変えられます。</p>`
+    : '<p class="muted">型式を選ぶと、PITBOARD と同じ工数・部品価格・ルールで明細を作ります。</p>'}
+  </div>`;
 }
 function viewEdit() {
   const d = S.draft, missing = d.lines.filter((l) => l.cat === '部品' && !num(l.price)).length;
@@ -539,10 +1172,11 @@ function viewEdit() {
       ${S.saveWarn ? `<div class="error">ブラウザの保存領域がいっぱいで保存できませんでした。「履歴」から古い見積りを削除してください。</div>` : ''}
       ${d.summary ? `<div class="card"><h2>AIの所見 ${d.confidence ? `<span class="tag ${d.confidence === 'high' ? '' : 'w'}">確度：${{ high: '高', medium: '中', low: '低' }[d.confidence]}</span>` : ''}</h2>
         <p>${esc(d.summary)}</p>${d.unknowns.length ? `<p class="muted" style="margin-top:8px"><b>現車・分解で確認すること</b></p><ul style="padding-left:1.3em;font-size:13px">${d.unknowns.map((u) => `<li>${esc(u)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+      ${pbCard(d)}
       <div class="card"><h2>損傷箇所と作業</h2>
         <div class="work"><div id="car">${carSvg(d)}</div>
           <div><div class="ops" id="ops">${opsPanel(d)}</div>
-            <div style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px"><span class="muted" style="display:block;margin-bottom:6px">付帯作業（クリックで追加）</span>
+            <div style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px"><span class="muted" style="display:block;margin-bottom:6px">付帯作業（クリックで追加）${d.pbModel ? '：高電圧カット・キャリブレーション・産廃などは PITBOARD ルールで自動で入ります。ほかに要るものだけ追加してください' : ''}</span>
               <div class="chips">${extras.map((x) => `<button class="btn" data-extra="${x.id}">＋ ${esc(x.name)}</button>`).join('')}</div></div></div></div>
       </div>
       <div class="card"><h2>明細 <span id="miss">${missing ? `<span class="tag w">部品代が未入力：${missing}件</span>` : ''}</span><span style="flex:1"></span>
@@ -568,7 +1202,10 @@ function viewHistory() {
 }
 function viewMaster() {
   return `${S.info ? `<div class="notice" style="margin-bottom:14px">${esc(S.info)}</div>` : ''}
-  <div class="notice" style="margin-bottom:14px">初期の指数・料金はすべて仮のサンプルです。自社の基準に書き換えてからお使いください。変更は新しく追加する作業から反映されます。</div>
+  <div class="notice" style="margin-bottom:14px">PITBOARD ルール（見積作成で型式を選んだとき）は、B-RIGHT 工数表と EPC の部品価格で計算します。下の「パネル別の指数」は、型式で「使わない」を選んだときだけ使う仮の値です。</div>
+  <div class="card" style="margin-bottom:14px"><h2>答え合わせ（PITBOARD の過去の見積と同じ条件で計算）</h2>
+    <table class="list"><thead><tr><th>見積</th><th style="text-align:right">実際の見積</th><th style="text-align:right">このソフト</th><th style="text-align:right">差</th><th>メモ</th></tr></thead><tbody>
+    ${pbCases().map(({ c, got, diff }) => `<tr><td>${esc(c.id)} ${esc(c.label)}</td><td class="num">${yen(c.expect)}</td><td class="num"><b>${yen(got)}</b></td><td class="num">${diff ? (diff > 0 ? '+' : '−') + yen(Math.abs(diff)) : '一致'}</td><td class="muted">${esc(c.diffNote || '')}</td></tr>`).join('')}</tbody></table></div>
   <div class="set">
     <div class="card"><h2>パネル別の指数（時間）</h2><p class="muted" style="margin-bottom:8px">0 にするとその作業は選べなくなります。</p>
       <table class="list"><thead><tr><th>パネル・部品</th><th style="width:80px">脱着</th><th style="width:80px">交換</th><th style="width:80px">塗装</th></tr></thead><tbody>
@@ -583,7 +1220,7 @@ function viewMaster() {
       <div class="card"><h2>部品マスタ ${staleParts().length ? `<span class="tag w">今月未確認：${staleParts().length}件</span><span style="flex:1"></span><button class="btn" data-act="check-all">すべて確認済みにする</button>` : (parts.length ? '<span class="tag">今月は確認済み</span>' : '')}</h2>
         <p class="muted" style="margin-bottom:8px">見積りで入力した部品代は、車種ごとに自動で登録されます。次回から同じ部品を交換に選ぶと価格が入ります。部品代は変わることがあるので、毎月1日になると全件が「未確認」に戻ります。最新の価格を確かめて、変わっていれば単価を直し、変わっていなければ「確認済み」を押してください。</p>
         ${parts.length ? `<table class="list"><thead><tr><th style="width:100px">車種</th><th>部品名</th><th>部品番号</th><th style="width:100px">単価</th><th style="width:150px">最終確認</th><th style="width:40px"></th></tr></thead><tbody>
-        ${parts.map((p) => `<tr><td><select data-ptm="model" data-id="${p.id}" aria-label="車種">${MODELS.map((m) => `<option ${p.model === m ? 'selected' : ''}>${m}</option>`).join('')}</select></td>
+        ${parts.map((p) => `<tr><td><select data-ptm="model" data-id="${p.id}" aria-label="車種">${MODELS.map((m) => `<option ${p.model === m ? 'selected' : ''}>${m}</option>`).join('')}</select>${p.variant && PB.MODELS[p.variant] ? `<small class="muted" style="display:block;line-height:1.3">${esc(PB.MODELS[p.variant].name)}</small>` : ''}</td>
           <td><input data-ptm="name" data-id="${p.id}" value="${esc(p.name)}" aria-label="部品名"></td><td><input data-ptm="partNo" data-id="${p.id}" value="${esc(p.partNo)}" aria-label="部品番号"></td>
           <td><input class="num" data-ptm="price" data-id="${p.id}" value="${esc(p.price)}" inputmode="numeric" aria-label="単価"></td><td class="chk">${chkCell(p)}</td><td><button class="btn x" data-act="rm-part" data-id="${p.id}" aria-label="${esc(p.name)}を削除">×</button></td></tr>`).join('')}</tbody></table>` : `<p class="muted">まだ登録がありません。</p>`}
         <button class="btn" style="margin-top:8px" data-act="add-part">＋ 部品を追加</button></div>
@@ -610,6 +1247,10 @@ function viewSettings() {
         ${n('repairS', '鈑金 小の指数')}${n('repairM', '鈑金 中の指数')}${n('repairL', '鈑金 大の指数')}
         ${n('matSolid', '材料率 ソリッド（%）')}${n('matMetallic', '材料率 メタリック（%）')}${n('matMulti', '材料率 マルチコート（%）')}
         ${n('taxRate', '消費税率（%）')}${n('validDays', '見積有効期限（日）')}</div>
+      <div class="card"><h2>PITBOARD ルール</h2><p class="muted" style="margin-bottom:8px">型式を選んで作る見積りに使います。初期値は社長の指示（2026年11月25日）の値です。</p>
+        ${n('pbRate', 'レバレート（円/時間）')}${n('pbMatPct', '塗装材料（塗装工賃の%）')}
+        ${PB_TOGGLES.map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:4px 0"><input type="checkbox" data-pbo="${k}" ${pbToggle(k) ? 'checked' : ''} style="width:auto;min-height:0">${esc(l)}</label>`).join('')}
+        <p class="muted" style="margin-top:6px">変更は、次にパネルの選択を変えたときから明細に反映されます。</p></div>
       <div class="card"><h2>バックアップ</h2><p class="muted" style="margin-bottom:8px">見積り・マスタ・設定はこのブラウザに保存されます。閲覧データを消去すると失われるので、定期的に書き出してください（APIキーは書き出しに含まれません）。</p>
         <div style="display:flex;gap:8px"><button class="btn" data-act="export">データを書き出す</button><label class="btn">データを読み込む<input type="file" accept="application/json,.json" data-file="import" hidden></label></div></div>
     </div></div>`;
@@ -619,7 +1260,7 @@ function viewSettings() {
 function viewSheet() {
   const d = S.draft, c = calc(d), valid = new Date(d.createdAt + num(settings.validDays) * 86400000);
   const notes = d.note.split('\n').map((s) => s.trim()).filter(Boolean), foot = String(settings.footer).split('\n').map((s) => s.trim()).filter(Boolean);
-  const row = (l) => { const labor = l.hours != null, rate = num(l.cat === '塗装' ? settings.paintRate : settings.laborRate) * (l.alu ? 1 + num(settings.aluPct) / 100 : 1);
+  const row = (l) => { const labor = l.hours != null, rate = lineRate(l);
     return `<tr><td>${esc(l.name)}${l.note ? `<br><small>${esc(l.note)}</small>` : ''}</td><td>${labor ? esc(num(l.hours).toFixed(1)) : ''}</td><td>${labor ? '' : esc(num(l.qty)) + esc(l.unit || '')}</td><td>${yen(labor ? rate : num(l.price))}</td><td>${yen(lineAmount(l))}</td></tr>`; };
   return `<div class="preview"><div class="tools"><button class="btn" data-act="close-preview">編集に戻る</button><button class="btn pri" data-act="print">印刷 / PDFで保存</button></div>
   <div class="sheet">
@@ -646,7 +1287,7 @@ function transferRows(d) {
   const c = calc(d), rows = [];
   for (const cat of CATS) {
     for (const l of d.lines.filter((x) => x.cat === cat)) {
-      const labor = l.hours != null, rate = num(l.cat === '塗装' ? settings.paintRate : settings.laborRate) * (l.alu ? 1 + num(settings.aluPct) / 100 : 1);
+      const labor = l.hours != null, rate = lineRate(l);
       rows.push({ key: l.id, cat, name: l.name, note: l.note || '', hours: labor ? String(num(l.hours)) : '', qty: labor ? '' : String(num(l.qty)), unit: labor ? '' : (l.unit || ''),
         price: String(Math.round(labor ? rate : num(l.price))), amount: String(lineAmount(l)) });
     }
@@ -737,6 +1378,10 @@ document.addEventListener('click', (ev) => {
   if (tab) { S.tab = tab.dataset.tab; S.err = ''; S.info = ''; render(); window.scrollTo(0, 0); return; }
   const pn = t.closest('[data-panel]');
   if (pn) { S.sel = pn.dataset.panel; document.getElementById('car').innerHTML = carSvg(d); document.getElementById('ops').innerHTML = opsPanel(d); return; }
+  const pbs = t.closest('[data-pbs]');
+  if (pbs) { pbOf(d).states[pbs.dataset.pbs] = pbs.dataset.v; pbApply(d); saveDraft(); return render(); }
+  const pbx = t.closest('[data-pbx]');
+  if (pbx) { const x = pbOf(d).extras; x[pbx.dataset.pbx] = !x[pbx.dataset.pbx]; pbApply(d); saveDraft(); return render(); }
   const op = t.closest('[data-op]');
   if (op) { setOp(d, S.sel, op.dataset.op, !hasOp(d, S.sel, op.dataset.op)); saveDraft(); return renderWork(); }
   const ex = t.closest('[data-extra]');
@@ -793,6 +1438,14 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const t = ev.target, d = S.draft;
   if (t.dataset.xdone) { S.xferDone[t.dataset.xdone] = t.checked; return render(); }
+  if ('pbm' in t.dataset) { if (!t.value) pbOff(d); else { d.pbModel = t.value; d.model = PB_TO_MODEL[t.value]; d.alu = false; pbApply(d); } saveDraft(); return render(); }
+  if ('pbw' in t.dataset || 'pbsus' in t.dataset || 'pbpaint' in t.dataset) {
+    const pb = pbOf(d);
+    if ('pbw' in t.dataset) pb.wheels = Math.max(0, Math.min(4, Math.round(num(t.value))));
+    if ('pbsus' in t.dataset) pb.suspension = t.checked;
+    if ('pbpaint' in t.dataset) pb.paint = t.value;
+    pbApply(d); saveDraft(); return render(); }
+  if (t.dataset.pbo) { settings.pbOpt = Object.assign({}, settings.pbOpt, { [t.dataset.pbo]: t.checked }); store.set('settings', settings); return; }
   if (t.dataset.file === 'photo') { const fs = [...t.files]; t.value = ''; return addPhotos(fs); }
   if (t.dataset.file === 'import') { const f = t.files[0]; t.value = ''; if (f) importBackup(f); return; }
   if (t.dataset.l) { // 明細の入力確定：その行の金額と合計だけ更新する
@@ -806,7 +1459,8 @@ document.addEventListener('change', async (ev) => {
     const k = t.dataset.d;
     d[k] = t.type === 'checkbox' ? t.checked : ('tot' in t.dataset ? num(t.value) : t.value);
     if (k === 'color') d.paintType = (COLORS.find(([c]) => c === d.color) || [])[1] || d.paintType;
-    if (k === 'model') { d.alu = d.model === 'Model S' || d.model === 'Model X'; // S/X はアルミ主体のボディ。3/Y は必要に応じて手動で
+    if (k === 'model' && d.pbModel && PB_TO_MODEL[d.pbModel] !== d.model) { d.pbModel = PB_DEFAULT_OF[d.model]; pbApply(d); }
+    if (k === 'model') { d.alu = !d.pbModel && (d.model === 'Model S' || d.model === 'Model X'); // S/X はアルミ主体のボディ。3/Y は必要に応じて手動で
       d.lines.forEach((l) => { const p = panelById(l.panelId); if (p && l.op !== 'part') l.name = l.name.replace(/^(左|右)(リアドア|ファルコンウィングドア)/, (m, s) => s + (d.model === 'Model X' ? 'ファルコンウィングドア' : 'リアドア')); }); }
     if (k === 'alu' || k === 'model') d.lines.forEach((l) => { if (REPAIR[l.op]) { const p = panelById(l.panelId); l.alu = d.alu && p && p.kind !== 'bumper'; } });
     if (hasContent(d)) saveDraft();
