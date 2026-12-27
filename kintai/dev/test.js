@@ -56,6 +56,19 @@ const T = {
     const x = boot(), e = x.hire({ type: '月給', wage: 200000 }); at('2026-12-02T09:00'); x.raw(e.k, 'punch', { act: 'in' }); at('2026-12-02T18:00'); x.raw(e.k, 'punch', { act: 'out' }); at('2026-12-04T09:00');
     assert.deepEqual(x.admin('empMonth', { empId: e.id }).days.filter(d => d.flags.includes('記録なし')).map(d => d.date), ['2026-12-03']);
   },
+  '祝日・振替休日・国民の休日'() {
+    const { g } = boot(), l = y => Object.keys(g.holidays_(y)).sort().map(d => d.slice(5)).join(' ');
+    assert.equal(l(2026), '01-01 01-12 02-11 02-23 03-20 04-29 05-03 05-04 05-05 05-06 07-20 08-11 09-21 09-22 09-23 10-12 11-03 11-23');
+    assert.equal(l(2027), '01-01 01-11 02-11 02-23 03-21 03-22 04-29 05-03 05-04 05-05 07-19 08-11 09-20 09-23 10-11 11-03 11-23');
+    assert.equal(l(2024), '01-01 01-08 02-11 02-12 02-23 03-20 04-29 05-03 05-04 05-05 05-06 07-15 08-11 08-12 09-16 09-22 09-23 10-14 11-03 11-04 11-23');
+  },
+  '祝日は休み扱い、設定で外せる'() {
+    const x = boot(), e = x.hire(); at('2027-01-02T09:00'); x.day(e.id, '2027-01-01', '9:00', '15:00');
+    const day = () => x.admin('empMonth', { empId: e.id }).days.find(d => d.date === '2027-01-01');
+    assert.deepEqual([day().off, day().inner, day().hol, day().holiday], [true, 360, 0, '元日']);
+    assert(!x.raw(e.k, 'askLeave', { date: '2027-01-11', kind: '有給' }).ok);
+    const c = x.admin('conf'); x.admin('saveConf', { ...c, holidayOff: false, extraOff: '' }); assert.equal(day().off, false);
+  },
   '二重打刻は拒否'() {
     const x = boot(), e = x.hire(); x.raw(e.k, 'punch', { act: 'in' });
     assert.equal(x.raw(e.k, 'punch', { act: 'in' }).code, 'state');

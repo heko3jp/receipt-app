@@ -25,7 +25,7 @@ var TABLES = {
 };
 
 var DEFAULTS = {
-  company: 'セノキモータース', closingDay: '25', offDays: '0', legalDay: '0', extraOff: '',
+  company: 'セノキモータース', closingDay: '25', offDays: '0', legalDay: '0', holidayOff: '1', extraOff: '',
   autoBreak: '0', monthHours: '173', rateOt: '1.25', rateOt60: '1.5', rateHoliday: '1.35', rateNight: '0.25'
 };
 
@@ -191,7 +191,7 @@ function conf_() {
   var c = {};
   Object.keys(DEFAULTS).forEach(function (k) { c[k] = DEFAULTS[k]; });
   rows_('conf').forEach(function (r) { c[r.id] = r.value; });
-  var out = { company: c.company, offDays: split_(c.offDays).map(Number), extraOff: split_(c.extraOff), legalDay: c.legalDay === '' ? -1 : Number(c.legalDay) };
+  var out = { company: c.company, offDays: split_(c.offDays).map(Number), extraOff: split_(c.extraOff), holidayOff: c.holidayOff === '1', legalDay: c.legalDay === '' ? -1 : Number(c.legalDay) };
   ['closingDay', 'autoBreak', 'monthHours', 'rateOt', 'rateOt60', 'rateHoliday', 'rateNight'].forEach(function (k) { out[k] = Number(c[k]); });
   return out;
 }
@@ -246,7 +246,33 @@ function breakStr_(list) { return list.map(function (b) { return hhmm_(b[0]) + '
 
 /* ───────── 集計 ───────── */
 
-function isOff_(d, cf) { return cf.offDays.indexOf(dow_(d)) >= 0 || dow_(d) === cf.legalDay || cf.extraOff.indexOf(d) >= 0; }
+var HOLIDAYS = {};
+/** 祝日の名前（祝日でなければ空）。2023年以降の祝日法どおり。春分・秋分は計算による見込みで、2099年まで。 */
+function holiday_(d) {
+  var y = +d.slice(0, 4);
+  if (y < 2023 || y > 2099) return '';
+  if (!HOLIDAYS[y]) HOLIDAYS[y] = holidays_(y);
+  return HOLIDAYS[y][d] || '';
+}
+function holidays_(y) {
+  var h = {}, day = function (m, n) { return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + n).slice(-2); };
+  var monday = function (m, nth) { return day(m, 1 + (8 - dow_(day(m, 1))) % 7 + (nth - 1) * 7); };
+  var equinox = function (base) { return Math.floor(base + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)); };
+  h[day(1, 1)] = '元日'; h[monday(1, 2)] = '成人の日'; h[day(2, 11)] = '建国記念の日'; h[day(2, 23)] = '天皇誕生日';
+  h[day(3, equinox(20.8431))] = '春分の日'; h[day(4, 29)] = '昭和の日'; h[day(5, 3)] = '憲法記念日'; h[day(5, 4)] = 'みどりの日';
+  h[day(5, 5)] = 'こどもの日'; h[monday(7, 3)] = '海の日'; h[day(8, 11)] = '山の日'; h[monday(9, 3)] = '敬老の日';
+  h[day(9, equinox(23.2488))] = '秋分の日'; h[monday(10, 2)] = 'スポーツの日'; h[day(11, 3)] = '文化の日'; h[day(11, 23)] = '勤労感謝の日';
+  var base = Object.keys(h).sort(), add = {};
+  base.forEach(function (d) {
+    var n = addDays_(d, 1);
+    if (dow_(d) === 0) { while (h[n]) n = addDays_(n, 1); add[n] = '振替休日'; }
+    else if (!h[n] && h[addDays_(d, 2)] && dow_(n) !== 0) add[n] = '国民の休日';
+  });
+  Object.keys(add).forEach(function (d) { h[d] = add[d]; });
+  return h;
+}
+
+function isOff_(d, cf) { return (cf.holidayOff && !!holiday_(d)) || cf.offDays.indexOf(dow_(d)) >= 0 || dow_(d) === cf.legalDay || cf.extraOff.indexOf(d) >= 0; }
 
 /** 1勤務の「働いた分」を1分ずつ並べて返す（退勤前なら null）。 */
 function minutes_(rec, cf) {
@@ -280,7 +306,7 @@ function calc_(emp, recs, leaves, cf, from, to, now, openId) {
   for (var d = addDays_(from, -dow_(from)); d <= to; d = addDays_(d, 1)) {
     if (dow_(d) === 0) week = 0;
     var r = byDate[d], l = lv[d], off = isOff_(d, cf), inside = d >= from;
-    var x = { date: d, off: off, legal: dow_(d) === cf.legalDay, work: 0, reg: 0, inner: 0, ot: 0, hol: 0, night: 0, brk: 0, flags: [] };
+    var x = { date: d, off: off, legal: dow_(d) === cf.legalDay, holiday: holiday_(d), work: 0, reg: 0, inner: 0, ot: 0, hol: 0, night: 0, brk: 0, flags: [] };
     var ms = minutes_(r, cf), cnt = 0;
     if (ms) {
       for (var i = 0; i < ms.length; i++) {
@@ -647,7 +673,7 @@ var ACTIONS = {
     extra.forEach(function (d) { if (!isDate_(d)) fail_('休業日は 2027-01-01 のように入力してください（' + text_(d, 20) + '）'); });
     var o = {
       company: text_(a.company, 40) || fail_('会社名を入力してください'),
-      closingDay: num_(a.closingDay, 0, 28, '締め日'), offDays: days.join(','), legalDay: a.legalDay === '' ? '' : num_(a.legalDay, 0, 6, '法定休日'),
+      closingDay: num_(a.closingDay, 0, 28, '締め日'), offDays: days.join(','), holidayOff: a.holidayOff ? '1' : '0', legalDay: a.legalDay === '' ? '' : num_(a.legalDay, 0, 6, '法定休日'),
       extraOff: extra.sort().join(' '), autoBreak: num_(a.autoBreak, 0, 120, '自動で引く休憩'), monthHours: num_(a.monthHours, 1, 200, '月平均所定労働時間'),
       rateOt: num_(a.rateOt, 1.25, 3, '残業の割増率'), rateOt60: num_(a.rateOt60, 1.5, 3, '60時間超の割増率'),
       rateHoliday: num_(a.rateHoliday, 1.35, 3, '休日の割増率'), rateNight: num_(a.rateNight, 0.25, 2, '深夜の割増率')

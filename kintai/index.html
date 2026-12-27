@@ -209,7 +209,7 @@ const leaveFields = () => `<label>日付<input type="date" name="date" id="f-dat
 const monthNav = p => `<div class="nav"><button class="btn" data-ym="${shift(p.ym, -1)}">前の月</button><h2>${ymJa(p.ym)}</h2><button class="btn" data-ym="${shift(p.ym, 1)}">次の月</button><span class="sub">${md(p.from)}〜${md(p.to)}</span></div>`;
 function dayTable(days, edit) {
   return `<div class="scroll"><table><thead><tr><th>日付</th><th>出勤</th><th>退勤</th><th>休憩</th><th>労働</th><th class="min">残業</th><th class="min">深夜</th><th style="text-align:left">状況</th></tr></thead><tbody>${days.map(d =>
-    `<tr class="${d.off ? 'off' : ''}"${edit ? ` tabindex="0" data-date="${d.date}"` : ''}><td>${md(d.date)}</td><td>${d.in || ''}</td><td>${d.out || ''}</td><td>${d.out ? hm(d.brk) : ''}</td><td>${d.out ? hm(d.work) : ''}</td><td class="min">${d.inner + d.ot + d.hol ? hm(d.inner + d.ot + d.hol) : ''}</td><td class="min">${d.night ? hm(d.night) : ''}</td><td style="text-align:left;white-space:normal">${d.working ? '<span class="tag">勤務中</span> ' : ''}${d.leave ? `<span class="tag">${esc(d.leave.kind)}${d.leave.status === '承認' ? '' : ' 申請中'}</span> ` : ''}${flags(d)}</td></tr>`).join('')}</tbody></table></div>`;
+    `<tr class="${d.off ? 'off' : ''}"${edit ? ` tabindex="0" data-date="${d.date}"` : ''}><td>${md(d.date)}</td><td>${d.in || ''}</td><td>${d.out || ''}</td><td>${d.out ? hm(d.brk) : ''}</td><td>${d.out ? hm(d.work) : ''}</td><td class="min">${d.inner + d.ot + d.hol ? hm(d.inner + d.ot + d.hol) : ''}</td><td class="min">${d.night ? hm(d.night) : ''}</td><td style="text-align:left;white-space:normal">${d.holiday ? `<span class="sub">${esc(d.holiday)}</span> ` : ''}${d.working ? '<span class="tag">勤務中</span> ' : ''}${d.leave ? `<span class="tag">${esc(d.leave.kind)}${d.leave.status === '承認' ? '' : ' 申請中'}</span> ` : ''}${flags(d)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* ── 管理者 ── */
@@ -291,8 +291,8 @@ const VIEW = {
       <label>締め日${pick('closingDay', [[0, '月末'], ...Array.from({ length: 28 }, (_, i) => [i + 1, i + 1 + '日'])], D.closingDay)}</label>
       <label>法定休日（週1日の休み）${pick('legalDay', [['', 'なし'], ...w], D.legalDay < 0 ? '' : D.legalDay)}</label>
       ${inp('休憩の打刻がない日に引く休憩（分）', 'autoBreak', D.autoBreak, 'type="number" min="0" max="120" required')}
-      <fieldset><legend>定休日</legend><div class="checks">${w.map(([i, x]) => `<label><input type="checkbox" name="offDays" value="${i}"${D.offDays.includes(i) ? ' checked' : ''}>${x}</label>`).join('')}</div></fieldset>
-      <fieldset>${inp('その他の休業日（祝日・年末年始など。空白で区切る）', 'extraOff', D.extraOff.join(' '), 'placeholder="2027-01-01 2027-01-02"')}</fieldset>
+      <fieldset><legend>定休日</legend><div class="checks">${w.map(([i, x]) => `<label><input type="checkbox" name="offDays" value="${i}"${D.offDays.includes(i) ? ' checked' : ''}>${x}</label>`).join('')}<label><input type="checkbox" name="holidayOff" value="1"${D.holidayOff ? ' checked' : ''}>祝日（振替休日を含む）</label></div></fieldset>
+      <fieldset>${inp('その他の休業日（年末年始・お盆など。空白で区切る）', 'extraOff', D.extraOff.join(' '), 'placeholder="2026-12-31 2027-01-02"')}</fieldset>
       ${inp('月平均所定労働時間（月給の時間単価に使用）', 'monthHours', D.monthHours, 'type="number" step="0.01" min="1" max="200" required')}
       ${[['残業の割増率', 'rateOt'], ['月60時間を超えた残業', 'rateOt60'], ['法定休日の割増率', 'rateHoliday'], ['深夜の上乗せ（22時〜5時）', 'rateNight']].map(([l, n]) => inp(l, n, D[n], 'type="number" step="0.01" required')).join('')}
       <fieldset><button class="btn main" type="submit">保存する</button></fieldset></form></section>`;
