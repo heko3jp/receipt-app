@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>勤怠</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#14202b,#eef2f5);--sub:light-dark(#566472,#a3b0bc);
+ --line:light-dark(#d5dce2,#33404b);--soft:light-dark(#f1f4f6,#1a2128);--main:light-dark(#0b4f8a,#0d4273);--link:light-dark(#0b4f8a,#85bff2);
+ --hot:light-dark(#c8420b,#ff9360);--hotbg:light-dark(#fff0e8,#3a2115)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2,h3,p{margin:0}h2{font-size:20px;line-height:1.35}h3{font-size:16px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.wrap{max-width:1080px;margin:0 auto;padding-inline:16px}
+.top{background:var(--main);color:#fff;padding-block:20px}
+.top .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:4px 24px}
+.top h1{font-size:17px;font-weight:600}
+.clock{font-size:clamp(44px,11vw,76px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+main.wrap{padding-block:24px 64px}
+section{margin-bottom:36px}section>h2{margin-bottom:12px}
+.sub{color:var(--sub);font-size:14px}.hot{color:var(--hot)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{min-height:108px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:14px;text-align:left;display:flex;flex-direction:column;justify-content:space-between}
+.tile b{font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+.tile.work{background:var(--main);border-color:var(--main);color:#fff}
+.tile.break{background:var(--hotbg);border-color:var(--hot)}
+.tile span{font-size:14px;font-variant-numeric:tabular-nums}
+.btn{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.btn.main{background:var(--main);border-color:var(--main);color:#fff}
+.btn.danger{color:var(--hot);border-color:var(--hot)}
+.btn:disabled{opacity:.45;cursor:default}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
+.big .btn{min-height:72px;font-size:22px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.nav h2{margin-inline:4px}
+.tabs{border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs .wrap{display:flex;gap:4px}
+.tabs button{flex:none;min-height:48px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:none;font-weight:600;color:var(--sub)}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--hot)}
+.sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:16px;margin-bottom:16px}
+.sums div{font-size:14px;color:var(--sub)}
+.sums b{display:block;font-size:26px;line-height:1.25;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:13px;font-weight:600;color:var(--sub)}
+th:first-child,td:first-child{text-align:left}
+tr.off td{background:var(--soft)}
+tr[tabindex]{cursor:pointer}tr[tabindex]:hover td{background:var(--soft)}
+.tag{display:inline-block;font-size:13px;padding:0 8px;border-radius:4px;background:var(--soft);color:var(--ink)}
+.tag.hot{background:var(--hotbg);color:var(--hot)}
+.list>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.list .g{flex:1 1 180px}
+label{display:block;font-size:14px;color:var(--sub)}
+input,select{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 10px;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid light-dark(#8b98a4,#667582);border-radius:8px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end}
+.checks{display:flex;flex-wrap:wrap;gap:4px 14px}.checks label{display:flex;align-items:center;gap:6px;min-height:44px;color:var(--ink);font-size:16px}
+.checks input{width:22px;height:22px;min-height:0;margin:0}
+fieldset{border:0;padding:0;margin:0;grid-column:1/-1}legend{padding:0;font-size:14px;color:var(--sub)}
+dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:14px;padding:20px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(8,16,24,.6)}
+.dh{display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:14px}
+.pin{display:flex;justify-content:center;gap:14px;margin:4px 0 14px}
+.pin i{width:18px;height:18px;border-radius:50%;border:2px solid var(--sub)}.pin i.on{background:var(--ink);border-color:var(--ink)}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.keys button{min-height:58px;font-size:24px;border:0;border-radius:10px;background:var(--soft);font-weight:600}
+.result{text-align:center;padding:24px 0}.result b{display:block;font-size:56px;line-height:1.1;font-variant-numeric:tabular-nums}
+.err{color:var(--hot);font-weight:600;min-height:26px}
+textarea{width:100%;height:180px;font:13px/1.5 monospace;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100vw - 32px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:8px;font-weight:600;z-index:9}
+.busy{cursor:progress}.busy .btn{pointer-events:none}
+@media(max-width:600px){th,td{padding:9px 5px}table{font-size:14px}.min{display:none}}
+</style>
+</head>
+<body>
+<div id="app"><p class="wrap" style="padding-block:40px">読み込んでいます…</p></div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s), app = $('#app'), dlg = $('#dlg');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const S = { k: '', s: '', skew: 0, tab: 'today' };
+const WD = '日月火水木金土', KINDS = ['有給', '有給(半日)', '特別休暇', '欠勤'];
+const STATE = { off: '出勤前', work: '勤務中', break: '休憩中', done: '退勤済み' };
+const ACT = { in: '出勤', break: '休憩に入る', back: '休憩から戻る', out: '退勤' };
+const NEXT = { off: ['in'], work: ['out', 'break'], break: ['back', 'out'], done: ['in'] };
+const hm = m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+const yen = n => Math.round(n).toLocaleString('ja-JP') + '円';
+const wd = d => WD[new Date(d + 'T00:00Z').getUTCDay()];
+const md = d => +d.slice(5, 7) + '/' + +d.slice(8) + '(' + wd(d) + ')';
+const ymd = d => d.slice(0, 4) + '/' + md(d);
+const shift = (ym, n) => { const t = ym.slice(0, 4) * 12 + +ym.slice(5) - 1 + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
+const ymJa = ym => ym.slice(0, 4) + '年' + +ym.slice(5) + '月分';
+const now = () => new Date(Date.now() + S.skew);
+const jst = o => new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', ...o }).format(now());
+
+/* ── 通信 ── */
+const send = req => window.DEMO_API ? window.DEMO_API(req) : new Promise((ok, ng) =>
+  google.script.run.withSuccessHandler(ok).withFailureHandler(ng).api(req));
+let inflight = 0;
+async function call(action, args) {
+  document.body.classList.toggle('busy', ++inflight > 0);
+  let r;
+  try { r = await send({ k: S.k, s: S.s, action, args }); }
+  catch { r = { ok: false, error: '通信できませんでした。電波を確認してもう一度お試しください' }; }
+  finally { document.body.classList.toggle('busy', --inflight > 0); }
+  if (r && r.ok) return r.data;
+  if (r && r.code === 'login') { S.s = ''; if (dlg.open) dlg.close(); loginView(); }
+  throw Object.assign(new Error(r ? r.error : 'エラーが発生しました'), { code: r && r.code });
+}
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4000); }
+// ボタンの二度押しを防ぎ、失敗したら知らせる
+const on = (el, f, ev = 'click') => el && el.addEventListener(ev, async e => {
+  e.preventDefault();
+  const b = ev === 'submit' ? $('[type=submit]', el) : el;
+  if (b.dataset.busy) return;
+  b.dataset.busy = 1;
+  try { await f(e); } catch (x) { const p = dlg.open && $('.err', dlg); if (p) { p.textContent = x.message; p.scrollIntoView({ block: 'nearest' }); } else toast(x.message); }
+  finally { delete b.dataset.busy; }
+});
+const all = (s, f, r = document) => r.querySelectorAll(s).forEach(el => on(el, () => f(el.dataset, el)));
+const fields = f => Object.fromEntries([...new FormData(f)].map(([k, v]) => [k, String(v)]));
+
+function open(title, html, cls = '') {
+  dlg.innerHTML = `<div class="dh"><h2>${title}</h2><button class="btn" id="dx">閉じる</button></div><div class="${cls}">${html}</div>`;
+  on($('#dx'), () => dlg.close());
+  if (!dlg.open) dlg.showModal();
+}
+function ask(msg, label, f) {
+  open('確認', `<p>${esc(msg)}</p><p class="err" role="alert"></p><div class="acts"><button class="btn danger" id="yes">${esc(label)}</button></div>`);
+  on($('#yes'), f);
+}
+function head(sub) {
+  return `<header class="top"><div class="wrap"><div><h1>${esc(S.company)}</h1><p id="day"></p></div>${sub ?? '<div class="clock" id="clock"></div>'}</div></header>`;
+}
+function tick() {
+  const c = $('#clock'), d = $('#day');
+  if (c) c.textContent = jst({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (d) d.textContent = jst({ year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+}
+setInterval(tick, 1000);
+const pick = (name, list, v) => `<select name="${name}" id="f-${name}">${list.map(o => { const [a, b] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(a)}"${String(a) === String(v) ? ' selected' : ''}>${esc(b)}</option>`; }).join('')}</select>`;
+const inp = (label, name, v = '', at = '') => `<label>${label}<input id="f-${name}" name="${name}" value="${esc(v)}" ${at}></label>`;
+const flags = d => d.flags.map(f => `<span class="tag hot">${esc(f)}</span>`).join(' ');
+
+/* ── 店舗端末 ── */
+function kiosk(emps) {
+  app.innerHTML = head() + `<main class="wrap"><section><h2>名前を押して打刻してください</h2><div class="tiles">${emps.map(e => `<button class="tile ${e.state}" data-id="${esc(e.id)}"><b>${esc(e.name)}</b><span>${STATE[e.state]}${e.state === 'done' ? ' ' + e.out : e.in && e.state !== 'off' ? ' ' + e.in + '〜' : ''}</span></button>`).join('') || '<p>従業員がまだ登録されていません。</p>'}</div></section></main>`;
+  tick();
+  all('.tile', d => pinPad(emps.find(e => e.id === d.id)));
+}
+async function kioskLoad() { const b = await call('boot'); S.skew = b.now - Date.now(); kiosk(b.emps); }
+let doneT;
+function pinPad(e) {
+  let pin = ''; clearTimeout(doneT);
+  open(esc(e.name) + ' さん', `<p class="sub" style="text-align:center">暗証番号（4けた）</p><div class="pin">${'<i></i>'.repeat(4)}</div>
+   <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '消す'].map(n => n === '' ? '<span></span>' : `<button data-n="${n}">${n}</button>`).join('')}</div>
+   <p class="err" role="alert"></p><div class="big">${NEXT[e.state].map((a, i) => `<button class="btn ${i ? '' : 'main'}" data-act="${a}" disabled>${e.state === 'done' ? 'もう一度出勤' : ACT[a]}</button>`).join('')}</div>`);
+  const draw = () => { dlg.querySelectorAll('.pin i').forEach((x, i) => x.classList.toggle('on', i < pin.length)); dlg.querySelectorAll('[data-act]').forEach(b => b.disabled = pin.length < 4); };
+  const key = n => { pin = n === '消す' ? pin.slice(0, -1) : (pin + n).slice(0, 4); $('.err', dlg).textContent = ''; draw(); };
+  dlg.querySelectorAll('.keys button').forEach(b => b.onclick = () => key(b.dataset.n));
+  document.onkeydown = v => { if (!dlg.open || !$('.keys', dlg)) return; if (/^\d$/.test(v.key)) key(v.key); if (v.key === 'Backspace') key('消す'); };
+  all('[data-act]', async d => {
+    try {
+      const r = await call('punch', { empId: e.id, pin, act: d.act });
+      open(esc(e.name) + ' さん', `<b>${r.time}</b><p>${{ in: '出勤しました', out: '退勤しました。おつかれさまでした', break: '休憩に入りました', back: '休憩から戻りました' }[d.act]}</p>`, 'result');
+      doneT = setTimeout(() => dlg.open && dlg.close(), 2500);
+      await kioskLoad();
+    } catch (x) {
+      pin = ''; if ($('.keys', dlg)) draw();
+      if (x.code === 'state') { dlg.close(); kioskLoad().catch(() => {}); toast(x.message); return; }
+      throw x;
+    }
+  }, dlg);
+}
+
+/* ── 従業員のスマホ ── */
+async function mine(me, ym) {
+  const m = await call('myMonth', { ym }), t = m.total;
+  app.innerHTML = head() + `<main class="wrap">
+  <section><h2>${esc(me.name)} さん　${STATE[me.state]}${me.state === 'done' ? ' ' + me.out : me.state !== 'off' ? ' ' + me.in + '〜' : ''}</h2>
+   <div class="big">${NEXT[me.state].map((a, i) => `<button class="btn ${i ? '' : 'main'}" data-act="${a}">${me.state === 'done' ? 'もう一度出勤' : ACT[a]}</button>`).join('')}</div></section>
+  <section>${monthNav(m.period)}
+   <div class="sums"><div><b>${t.days}日</b>出勤</div><div><b>${hm(t.work)}</b>労働時間</div><div><b>${hm(t.inner + t.ot + t.hol)}</b>残業・休日</div></div>
+   ${dayTable(m.days.filter(d => d.date <= jstDate()))}<p class="sub" style="margin-top:8px">時刻の間違いや打刻忘れは、管理者に伝えてください。</p></section>
+  <section><h2>休暇</h2><p>有給の残り <b>${m.balance.left}日</b>${m.balance.pending ? `（ほかに申請中 ${m.balance.pending}日）` : ''}</p>
+   <form class="form" id="lf" style="margin-top:12px">${leaveFields()}<button class="btn main" type="submit">申請する</button></form>
+   <div class="list" style="margin-top:12px">${m.leaves.map(l => `<div><span class="g">${ymd(l.date)}　${esc(l.kind)}</span><span class="tag ${l.status === '却下' ? 'hot' : ''}">${esc(l.status)}</span>${l.status === '申請中' ? `<button class="btn" data-cancel="${esc(l.id)}">取り消す</button>` : ''}</div>`).join('')}</div></section></main>`;
+  tick();
+  const again = async y => mine((await call('boot')).me, y);
+  all('[data-act]', async d => {
+    try { const r = await call('punch', { act: d.act }); toast(`${r.time} ${ACT[d.act]}を記録しました`); await mine(r); }
+    catch (x) { if (x.code === 'state') await again(); throw x; }
+  });
+  all('[data-ym]', d => mine(me, d.ym));
+  on($('#lf'), async () => { await call('askLeave', fields($('#lf'))); toast('申請しました'); await mine(me, m.period.ym); }, 'submit');
+  all('[data-cancel]', async d => { await call('cancelLeave', { id: d.cancel }); await mine(me, m.period.ym); });
+}
+const jstDate = () => now().getTime() && new Date(now().getTime() + 324e5).toISOString().slice(0, 10);
+const leaveFields = () => `<label>日付<input type="date" name="date" id="f-date" required></label><label>種類${pick('kind', KINDS)}</label>${inp('メモ（なくても可）', 'note', '', 'maxlength="100"')}`;
+const monthNav = p => `<div class="nav"><button class="btn" data-ym="${shift(p.ym, -1)}">前の月</button><h2>${ymJa(p.ym)}</h2><button class="btn" data-ym="${shift(p.ym, 1)}">次の月</button><span class="sub">${md(p.from)}〜${md(p.to)}</span></div>`;
+function dayTable(days, edit) {
+  return `<div class="scroll"><table><thead><tr><th>日付</th><th>出勤</th><th>退勤</th><th>休憩</th><th>労働</th><th class="min">残業</th><th class="min">深夜</th><th style="text-align:left">状況</th></tr></thead><tbody>${days.map(d =>
+    `<tr class="${d.off ? 'off' : ''}"${edit ? ` tabindex="0" data-date="${d.date}"` : ''}><td>${md(d.date)}</td><td>${d.in || ''}</td><td>${d.out || ''}</td><td>${d.out ? hm(d.brk) : ''}</td><td>${d.out ? hm(d.work) : ''}</td><td class="min">${d.inner + d.ot + d.hol ? hm(d.inner + d.ot + d.hol) : ''}</td><td class="min">${d.night ? hm(d.night) : ''}</td><td style="text-align:left;white-space:normal">${d.working ? '<span class="tag">勤務中</span> ' : ''}${d.leave ? `<span class="tag">${esc(d.leave.kind)}${d.leave.status === '承認' ? '' : ' 申請中'}</span> ` : ''}${flags(d)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ── 管理者 ── */
+function loginView() {
+  app.innerHTML = head() + `<main class="wrap"><form id="login" style="max-width:360px"><h2 style="margin-bottom:12px">管理者ログイン</h2><label>パスワード<input type="password" id="pw" autocomplete="current-password" required></label><div class="acts"><button class="btn main" type="submit">ログイン</button></div></form></main>`;
+  tick();
+  on($('#login'), async () => { S.s = await call('login', { pw: $('#pw').value }); await admin(); }, 'submit');
+}
+const TABS = { today: '今日', month: '月ごとの集計', emps: '従業員', conf: '設定' };
+async function admin(tab = S.tab) {
+  S.tab = tab;
+  const html = await VIEW[tab].load();
+  app.innerHTML = head('') + `<nav class="tabs"><div class="wrap" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${v}</button>`).join('')}</div></nav><main class="wrap">${html}</main>`;
+  tick();
+  all('[data-tab]', d => admin(d.tab));
+  VIEW[tab].bind();
+}
+const saved = async m => { if (dlg.open) dlg.close(); toast(m); await admin(); };
+let D;
+const VIEW = {
+  today: {
+    async load() {
+      D = await call('today');
+      return `<section><h2>出勤状況</h2><div class="tiles">${D.emps.map(e => `<button class="tile ${e.state}" data-emp="${esc(e.id)}"><b>${esc(e.name)}</b><span>${e.leave && e.state === 'off' ? esc(e.leave) : STATE[e.state]}${e.state === 'off' ? '' : ' ' + e.in + '〜' + (e.state === 'done' ? e.out : '')}</span></button>`).join('') || '<p>「従業員」から登録を始めてください。</p>'}</div></section>
+      <section><h2>休暇の申請</h2><div class="list">${D.pending.map(l => `<div><span class="g"><b>${esc(l.name)}</b>　${ymd(l.date)} ${esc(l.kind)}<br><span class="sub">有給の残り ${l.left}日${l.note ? '　' + esc(l.note) : ''}</span></span><button class="btn main" data-ok="${esc(l.id)}">承認</button><button class="btn" data-ng="${esc(l.id)}">却下</button></div>`).join('') || '<p class="sub">申請はありません。</p>'}</div></section>
+      <section><h2>確認が必要な記録</h2><div class="list">${D.fix.map((f, i) => `<div><span class="g"><b>${esc(f.name)}</b>　${md(f.date)}　${flags(f)}</span><button class="btn" data-fix="${i}">直す</button></div>`).join('') || '<p class="sub">ありません。</p>'}</div></section>
+      ${D.five.length ? `<section><h2>有給の年5日取得</h2><div class="list">${D.five.map(f => `<div><span class="g"><b>${esc(f.name)}</b>　あと ${5 - f.five.taken}日（${ymd(f.five.until)}まで）</span></div>`).join('')}</div></section>` : ''}`;
+    },
+    bind() {
+      all('[data-ok]', async d => { await call('decide', { id: d.ok, yes: true }); await saved('承認しました'); });
+      all('[data-ng]', async d => { await call('decide', { id: d.ng, yes: false }); await saved('却下しました'); });
+      all('[data-fix]', async d => { const f = D.fix[d.fix]; S.emp = f.id; S.ym = (await call('month', {})).period.from > f.date ? shift(D.ym, -1) : D.ym; const m = await call('empMonth', { empId: f.id, ym: S.ym }); editDay(m.emp, m.days.find(x => x.date === f.date)); });
+      all('[data-emp]', d => { S.emp = d.emp; S.ym = D.ym; return admin('month'); });
+    }
+  },
+  month: {
+    async load() {
+      if (S.emp) {
+        D = await call('empMonth', { empId: S.emp, ym: S.ym });
+        const t = D.total, p = D.pay;
+        return `<section><button class="btn" id="back" style="margin-bottom:12px">全員の集計へ</button><h2>${esc(D.emp.name)}</h2>${monthNav(D.period)}
+        <div class="sums"><div><b>${t.days}日</b>出勤</div><div><b>${hm(t.work)}</b>労働</div><div><b>${hm(t.ot)}</b>法定外残業</div><div><b>${hm(t.night)}</b>深夜</div><div><b>${hm(t.hol)}</b>法定休日</div><div><b>${t.paid}日</b>有給</div></div>
+        <p class="sub" style="margin-bottom:8px">日付を押すと時刻を直せます。</p>${dayTable(D.days, true)}</section>
+        <section style="max-width:480px"><h2>支給額の概算</h2><table><tbody>${[['基本給', p.base], ['法定内残業', p.inner], ['法定外残業', p.ot], ['法定休日', p.holiday], ['深夜割増', p.night], ['有給', p.leave], ['欠勤控除', p.absent], ['手当', p.allowance]].filter((r, i) => !i || r[1]).map(r => `<tr><td>${r[0]}</td><td>${yen(r[1])}</td></tr>`).join('')}<tr><td><b>合計</b></td><td><b>${yen(p.total)}</b></td></tr></tbody></table><p class="sub" style="margin-top:8px">税金・社会保険料などを引く前の目安です。${p.absent ? '' : '遅刻・早退の控除は含みません。'}</p></section>`;
+      }
+      D = await call('month', { ym: S.ym }); S.ym = D.period.ym;
+      return `<section>${monthNav(D.period)}<div class="scroll"><table><thead><tr><th>氏名</th><th>出勤</th><th>労働</th><th>残業</th><th>深夜</th><th>休日</th><th>有給</th><th>概算支給</th><th></th></tr></thead><tbody>${D.rows.map(r => { const t = r.total; return `<tr tabindex="0" data-emp="${esc(r.id)}"><td><b>${esc(r.name)}</b></td><td>${t.days}日</td><td>${hm(t.work)}</td><td class="${t.ot > 2700 ? 'hot' : ''}">${hm(t.inner + t.ot)}</td><td>${hm(t.night)}</td><td>${hm(t.hol)}</td><td>${t.paid}日</td><td>${yen(r.pay.total)}</td><td>${t.alerts ? `<span class="tag hot">要確認 ${t.alerts}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
+      <p class="sub" style="margin-top:8px">名前を押すと日ごとの記録を開きます。法定外残業が45時間を超えると、残業が赤字になります。支給額は控除前の目安です。</p>
+      <div class="acts"><button class="btn main" id="c1">集計をCSVで出力</button><button class="btn" id="c2">日ごとの記録をCSVで出力</button></div></section>`;
+    },
+    bind() {
+      all('[data-ym]', d => { S.ym = d.ym; return admin(); });
+      on($('#back'), () => { S.emp = ''; return admin(); });
+      const row = (tr, f) => { on(tr, f); tr.onkeydown = e => { if (e.key === 'Enter') tr.click(); }; };
+      document.querySelectorAll('tr[data-emp]').forEach(tr => row(tr, () => { S.emp = tr.dataset.emp; return admin(); }));
+      document.querySelectorAll('tr[data-date]').forEach(tr => row(tr, () => editDay(D.emp, D.days.find(x => x.date === tr.dataset.date))));
+      on($('#c1'), () => csv('勤怠集計', [['氏名', '区分', '出勤日数', '労働時間', '所定内', '法定内残業', '法定外残業', 'うち60時間超', '深夜', '法定休日', '有給日数', '特別休暇', '欠勤', '基本給', '法定内残業代', '法定外残業代', '休日手当', '深夜割増', '有給分', '欠勤控除', '手当', '概算合計', '要確認'],
+        ...D.rows.map(({ name, type, total: t, pay: p }) => [name, type, t.days, ...[t.work, t.reg, t.inner, t.ot, t.ot60, t.night, t.hol].map(hm), t.paid, t.special, t.absent, p.base, p.inner, p.ot, p.holiday, p.night, p.leave, p.absent, p.allowance, p.total, t.alerts])]));
+      on($('#c2'), () => csv('勤怠明細', [['氏名', '日付', '曜日', '出勤', '退勤', '休憩', '労働', '法定内残業', '法定外残業', '深夜', '法定休日', '休暇', 'メモ', '確認事項'],
+        ...D.rows.flatMap(r => r.days.filter(d => d.in || d.leave || d.flags.length).map(d => [r.name, d.date, wd(d.date), d.in, d.out, d.out ? hm(d.brk) : '', d.out ? hm(d.work) : '', hm(d.inner), hm(d.ot), hm(d.night), hm(d.hol), d.leave ? d.leave.kind + (d.leave.status === '承認' ? '' : '(申請中)') : '', d.note, d.flags.join(' ')]))]));
+    }
+  },
+  emps: {
+    async load() {
+      D = await call('emps');
+      return `<section><h2>従業員</h2><div class="list">${D.map(e => `<div><span class="g"><b>${esc(e.name)}</b>${e.active ? '' : ' <span class="tag">退職・停止</span>'}<br><span class="sub">${esc(e.type)} ${yen(e.wage)}　有給の残り ${e.balance.left}日</span></span>${e.suggest && e.active ? '<span class="tag hot">有給の付与</span>' : ''}<button class="btn" data-lv="${esc(e.id)}">休暇</button><button class="btn" data-lk="${esc(e.id)}">スマホ用リンク</button><button class="btn" data-ed="${esc(e.id)}">編集</button></div>`).join('')}</div><div class="acts"><button class="btn main" id="new">従業員を追加</button></div></section>`;
+    },
+    bind() {
+      const g = id => D.find(e => e.id === id);
+      on($('#new'), () => editEmp({ type: '時給', schedMin: 480, active: true }));
+      all('[data-ed]', d => editEmp(g(d.ed))); all('[data-lv]', d => leaves(g(d.lv))); all('[data-lk]', d => linkDlg(g(d.lk)));
+    }
+  },
+  conf: {
+    async load() {
+      D = await call('conf');
+      const w = [...WD].map((x, i) => [i, x + '曜日']);
+      return `<section><h2>設定</h2><form class="form" id="cf">${inp('会社名', 'company', D.company, 'required')}
+      <label>締め日${pick('closingDay', [[0, '月末'], ...Array.from({ length: 28 }, (_, i) => [i + 1, i + 1 + '日'])], D.closingDay)}</label>
+      <label>法定休日（週1日の休み）${pick('legalDay', [['', 'なし'], ...w], D.legalDay < 0 ? '' : D.legalDay)}</label>
+      ${inp('休憩の打刻がない日に引く休憩（分）', 'autoBreak', D.autoBreak, 'type="number" min="0" max="120" required')}
+      <fieldset><legend>定休日</legend><div class="checks">${w.map(([i, x]) => `<label><input type="checkbox" name="offDays" value="${i}"${D.offDays.includes(i) ? ' checked' : ''}>${x}</label>`).join('')}</div></fieldset>
+      <fieldset>${inp('その他の休業日（祝日・年末年始など。空白で区切る）', 'extraOff', D.extraOff.join(' '), 'placeholder="2027-01-01 2027-01-02"')}</fieldset>
+      ${inp('月平均所定労働時間（月給の時間単価に使用）', 'monthHours', D.monthHours, 'type="number" step="0.01" min="1" max="200" required')}
+      ${[['残業の割増率', 'rateOt'], ['月60時間を超えた残業', 'rateOt60'], ['法定休日の割増率', 'rateHoliday'], ['深夜の上乗せ（22時〜5時）', 'rateNight']].map(([l, n]) => inp(l, n, D[n], 'type="number" step="0.01" required')).join('')}
+      <fieldset><button class="btn main" type="submit">保存する</button></fieldset></form></section>`;
+    },
+    bind() { const f = $('#cf'); on(f, async () => { await call('saveConf', { ...fields(f), offDays: new FormData(f).getAll('offDays') }); S.company = f.elements.company.value; await saved('保存しました'); }, 'submit'); }
+  }
+};
+
+function editDay(emp, d) {
+  if (d.date > jstDate()) return toast('先の日付は入力できません');
+  const br = (d.breaks || '').split(' ').filter(Boolean).map(b => b.split('-'));
+  while (br.length < 2) br.push(['', '']);
+  const tm = 'inputmode="numeric" autocomplete="off" placeholder="9:00"';
+  open(`${esc(emp.name)}　${md(d.date)}`, `<form id="df"><div class="form">${inp('出勤', 'in', d.in, tm + ' required')}${inp('退勤', 'out', d.out, tm)}</div>
+   ${br.map((b, i) => `<div class="form" style="margin-top:14px">${inp(`休憩${i + 1} 開始`, 'b' + i, b[0], tm)}${inp(`休憩${i + 1} 終了`, 'e' + i, b[1], tm)}</div>`).join('')}
+   <div style="margin-top:14px">${inp('メモ（修正の理由など）', 'note', d.note, 'maxlength="100"')}</div>
+   <p class="sub" style="margin-top:8px">0時を過ぎた時刻は 1:00 でも 25:00 でも入力できます。</p><p class="err" role="alert"></p>
+   <div class="acts"><button class="btn main" type="submit">保存する</button>${d.in ? '<button class="btn danger" type="button" id="rm">この日の記録を削除</button>' : ''}</div></form>`);
+  const base = { empId: emp.id, date: d.date };
+  on($('#df'), async () => { const f = fields($('#df')); await call('saveDay', { ...base, in: f.in, out: f.out, note: f.note, breaks: br.map((_, i) => [f['b' + i], f['e' + i]]) }); await saved('保存しました'); }, 'submit');
+  on($('#rm'), () => ask(`${emp.name}さんの${md(d.date)}の記録を削除します。`, '削除する', async () => { await call('saveDay', { ...base, remove: true }); await saved('削除しました'); }));
+}
+function editEmp(e) {
+  open(e.id ? '従業員の編集' : '従業員を追加', `<form id="ef"><div class="form">${inp('氏名', 'name', e.name, 'required maxlength="40"')}<label>給与の区分${pick('type', ['時給', '月給'], e.type)}</label>
+   ${inp('時給または月給（円）', 'wage', e.wage, 'type="number" min="0" required')}${inp('手当（月額・通勤手当など）', 'allowance', e.allowance || 0, 'type="number" min="0"')}
+   ${inp('1日の所定労働時間', 'hours', e.schedMin / 60, 'type="number" step="0.25" min="0.5" max="8" required')}${inp('入社日', 'hire', e.hire, 'type="date"')}
+   ${inp(e.id ? '暗証番号（変えるときだけ）' : '店舗端末の暗証番号（数字4けた）', 'pin', '', 'inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off"' + (e.id ? '' : ' required'))}
+   ${e.id ? `<label>在籍${pick('active', [['1', '在籍'], ['0', '退職・停止']], e.active ? '1' : '0')}</label>` : ''}</div>
+   <p class="sub" style="margin-top:8px">手当は残業の単価に含めません。給与を変えると、過去の月の概算も変わります。</p><p class="err" role="alert"></p><div class="acts"><button class="btn main" type="submit">保存する</button></div></form>`);
+  on($('#ef'), async () => { const f = fields($('#ef')); await call('saveEmp', { ...f, id: e.id, active: f.active !== '0' }); await saved('保存しました'); }, 'submit');
+}
+function linkDlg(e) {
+  open(esc(e.name) + ' さんのリンク', e.link ? `<p>このリンクを本人だけに送ってください。開くとそのまま打刻できます。</p><div style="margin:12px 0">${inp('スマホ用リンク', 'link', e.link, 'readonly')}</div><p class="err" role="alert"></p><div class="acts"><button class="btn main" id="cp">コピー</button><button class="btn danger" id="re">作り直す</button></div>` : '<p>先にスプレッドシートの「勤怠」メニューの②で、アプリのURLを登録してください。</p>');
+  on($('#cp'), () => copy($('#f-link')));
+  on($('#re'), () => ask('今のリンクは使えなくなります。スマホの紛失時などに作り直してください。', '作り直す', async () => { await call('relink', { id: e.id }); await saved('作り直しました'); }));
+}
+async function copy(el) {
+  el.focus(); el.select();
+  try { await navigator.clipboard.writeText(el.value); } catch { if (!document.execCommand('copy')) return toast('選択された文字を長押ししてコピーしてください'); }
+  toast('コピーしました');
+}
+function leaves(e) {
+  const b = e.balance, s = e.suggest;
+  open(esc(e.name) + ' さんの休暇', `<p>有給の残り <b>${b.left}日</b>${b.pending ? `（ほかに申請中 ${b.pending}日）` : ''}${b.five ? `<br><span class="sub">年5日の取得: ${b.five.taken}日取得済み（${ymd(b.five.until)}まで）</span>` : ''}</p><p class="err" role="alert"></p>
+   <h3>休暇を登録</h3><form class="form" id="al">${leaveFields()}<button class="btn main" type="submit">登録する</button></form>
+   <div class="list">${e.leaves.map(l => `<div><span class="g">${ymd(l.date)}　${esc(l.kind)}</span><span class="tag">${esc(l.status)}</span><button class="btn" data-dl="${esc(l.id)}">削除</button></div>`).join('')}</div>
+   <h3 style="margin-top:24px">有給の付与</h3>${s ? `<p class="sub">週5日または週30時間以上で働く場合、${ymd(s.date)}に ${s.days}日 が法定の日数です（出勤率8割以上のとき）。</p>` : ''}
+   <form class="form" id="ag">${inp('付与日', 'date', s ? s.date : '', 'type="date" required').replace('f-date', 'f-gdate')}${inp('日数', 'days', s ? s.days : '', 'type="number" step="0.5" min="0.5" max="40" required')}<button class="btn main" type="submit">付与する</button></form>
+   <div class="list">${[...b.grants].reverse().map(g => `<div><span class="g">${ymd(g.date)}　${g.days}日（残り ${g.left}日）<br><span class="sub">${ymd(g.exp)}に時効</span></span><button class="btn" data-dg="${esc(g.id)}">削除</button></div>`).join('')}</div>`);
+  const re = async m => { toast(m); await admin(); leaves(D.find(x => x.id === e.id)); };
+  on($('#al'), async () => { await call('addLeave', { ...fields($('#al')), empId: e.id }); await re('登録しました'); }, 'submit');
+  on($('#ag'), async () => { await call('addGrant', { ...fields($('#ag')), empId: e.id }); await re('付与しました'); }, 'submit');
+  all('[data-dl]', async d => { await call('delLeave', { id: d.dl }); await re('削除しました'); }, dlg);
+  all('[data-dg]', async d => { await call('delGrant', { id: d.dg }); await re('削除しました'); }, dlg);
+}
+function csv(name, rows) {
+  const text = rows.map(r => r.map(v => { v = String(v ?? ''); if (/^[=+@]/.test(v) || /^-\D/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
+  open(`${name}（${ymJa(D.period.ym)}）`, `<textarea id="ct" readonly></textarea><div class="acts">${window.DEMO_API ? '' : '<button class="btn main" id="dl">ダウンロード</button>'}<button class="btn" id="cc">コピー</button></div>${window.DEMO_API ? '<p class="sub">デモではダウンロードできません。本番ではExcelで開けるファイルを保存できます。</p>' : ''}`);
+  $('#ct').value = text;
+  on($('#cc'), () => copy($('#ct')));
+  on($('#dl'), () => {
+    const a = document.createElement('a'), u = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' }));
+    a.href = u; a.download = `${name}_${D.period.ym}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1e4);
+  });
+}
+
+/* ── 起動 ── */
+async function start(k) {
+  Object.assign(S, { k, s: '', emp: '', ym: '', tab: 'today' });
+  if (dlg.open) dlg.close();
+  try {
+    const b = await call('boot');
+    S.role = b.role; S.company = b.company; S.skew = b.now - Date.now();
+    if (b.role === 'kiosk') kiosk(b.emps); else if (b.role === 'emp') await mine(b.me); else loginView();
+  } catch (e) {
+    app.innerHTML = `<main class="wrap"><h2>${esc(e.message)}</h2><div class="acts"><button class="btn main" id="retry">もう一度読み込む</button></div></main>`;
+    on($('#retry'), () => start(k));
+  }
+}
+// 店舗端末は1分ごと、スマホは開き直したときに最新にする
+setInterval(() => { if (S.role === 'kiosk' && !dlg.open && !document.hidden) kioskLoad().catch(() => {}); }, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || dlg.open) return;
+  if (S.role === 'kiosk') kioskLoad().catch(() => {});
+  if (S.role === 'emp' && !$('#f-date')?.value) call('boot').then(b => mine(b.me)).catch(() => {});
+});
+window.startApp = start;
+if (!window.DEMO_API) google.script.url.getLocation(l => start(l.parameter.k || ''));
+}
+</script>
+</body>
+</html>
