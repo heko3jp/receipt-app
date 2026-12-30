@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>デントライト</title>
+<meta name="claude:search" content="デントリペア用の映り込みライト。画面いっぱいに光のラインを表示し、車のボディに映してヘコミや歪みを確認する。ドラッグで本数と太さ、2本指で角度を変え、色・ぼかし・格子を調整できる。折りたたみ画面向けの2面表示と半面操作つき。Dent light, PDR reflector board, line light.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="デントライト">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="dentlight-icon.png">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:dark;background:#000;color:#f4f4f2;font:16px/1.45 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#light{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:#333331;min-height:44px;border-radius:10px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button[aria-pressed=true]{background:#f4f4f2;color:#111}
+:focus-visible{outline:3px solid #ffb21a;outline-offset:2px}
+[hidden]{display:none!important}
+#hud{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);background:#111e;border-radius:12px;padding:10px 18px;font-size:18px;font-weight:600;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;width:max-content;max-width:calc(100vw - 32px)}
+#hud.on{opacity:1}
+#panel{position:fixed;z-index:2;background:#191918;display:flex;flex-direction:column;overflow:hidden;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,600px);max-height:58%;border-radius:18px 18px 0 0}
+#panel.desk{transform:none;max-height:none;border-radius:0}
+header{display:flex;align-items:center;gap:8px;padding:12px 16px 8px}
+h1{font-size:18px;margin:0;flex:1}
+#body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 16px calc(20px + env(safe-area-inset-bottom,0px))}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.presets button{padding:0;background:none;text-align:left;font-size:13px;line-height:1.35;border-radius:10px;align-self:start}
+.presets canvas{display:block;width:100%;height:58px;border-radius:10px;margin-bottom:5px}
+.presets button[aria-pressed=true]{background:none;color:inherit}
+.presets button[aria-pressed=true] canvas{box-shadow:0 0 0 2px #191918,0 0 0 5px #f4f4f2}
+.presets small{display:block;font-size:13px;color:#b5b5b0}
+.row{display:grid;grid-template-columns:84px minmax(0,1fr) 52px;align-items:center;gap:10px;min-height:48px}
+.row output{text-align:right;font-variant-numeric:tabular-nums}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;grid-column:2/4}
+.seg button{padding:8px 4px;font-size:14px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none}
+input::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#55554f}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:#f4f4f2}
+input::-moz-range-track{height:6px;border-radius:3px;background:#55554f}
+input::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#f4f4f2}
+.sw{grid-column:2/4;display:flex;flex-wrap:wrap}
+.sw button{width:44px;height:44px;padding:7px;background:none}
+.sw i{display:block;width:30px;height:30px;border-radius:50%;border:1px solid #777}
+.sw button[aria-pressed=true]{background:none}
+.sw button[aria-pressed=true] i{box-shadow:0 0 0 2px #191918,0 0 0 4px #f4f4f2}
+section{margin-top:18px}
+h2{font-size:15px;margin:0 0 6px}
+p{margin:12px 0 0;font-size:14px;color:#c4c4bf}
+</style>
+</head>
+<body>
+<canvas id="light" aria-label="映り込み用ライト"></canvas>
+<div id="hud" role="status"></div>
+<div id="panel">
+  <header><h1>デントライト</h1><button id="lock">ロック</button><button id="close">隠す</button></header>
+  <div id="body">
+    <div class="presets" id="presets"></div>
+    <section>
+      <h2 id="editing">ラインの調整</h2>
+      <div id="sliders"></div>
+      <div class="row"><span>模様</span><div class="seg" id="grid"></div></div>
+      <div class="row"><span>向き</span><div class="seg" id="turn"></div></div>
+    </section>
+    <section><h2>色</h2><div id="colors"></div></section>
+    <section><h2>画面の使い方</h2>
+      <div class="seg" id="layout"></div>
+      <p id="layoutNote"></p>
+    </section>
+    <section><h2>マイ設定</h2><div class="seg" id="mine"></div>
+      <p>長押しで今のラインを保存、タップで呼び出し。</p></section>
+    <section><h2>操作</h2>
+      <p>左右ドラッグで本数、上下ドラッグで太さ、2本指でひねると角度。画面をタップすると、この操作パネルを出し入れできます。</p>
+      <p>画面の明るさはコントロールセンターで最大にし、True ToneとNight Shiftは切ってください。</p>
+      <p id="wake"></p></section>
+  </div>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const AMBER='#ff9a0c', WHITE='#f3f0ff', GREEN='#35e52a', BLACK='#000000';
+const base = {cols:[AMBER,WHITE], bg:'#4a2a00', n:5, w:88, soft:45, core:80, ang:0, dim:100, grid:0};
+const PRESETS = [
+  {name:'アンバー×白', use:'白・シルバー車', s:{}},
+  {name:'緑×白', use:'淡色車の細かい歪み', s:{cols:[GREEN,WHITE],bg:BLACK,n:3,w:55,soft:40}},
+  {name:'白ライン', use:'黒・濃色車', s:{cols:[WHITE,WHITE],bg:BLACK,n:5,w:45,soft:30}},
+  {name:'アンバー', use:'白飛びを抑える', s:{cols:[AMBER,AMBER],bg:BLACK,n:5,w:50,soft:45}},
+  {name:'くっきり細線', use:'仕上げの確認', s:{cols:[WHITE,WHITE],bg:BLACK,n:14,w:40,soft:0,core:0}},
+  {name:'格子', use:'歪みの方向を見る', s:{cols:[WHITE,WHITE],bg:BLACK,n:8,w:18,soft:20,core:0,grid:1}},
+  {name:'ぼかし1本', use:'大きなヘコミ', s:{cols:[WHITE,WHITE],bg:BLACK,n:1,w:70,soft:100,core:0}},
+  {name:'全面白', use:'照明として', s:{cols:['#ffffff','#ffffff'],bg:'#ffffff',n:1,w:100,soft:0,core:0}}
+];
+const make = i => structuredClone({...base, ...PRESETS[i].s, preset:i});
+const SLIDERS = [['n','本数',1,24,.1,''],['w','太さ',4,100,1,'%'],['soft','ぼかし',0,100,1,'%'],['core','芯の光',0,100,1,'%'],['ang','角度',-90,90,1,'°'],['dim','明るさ',10,100,1,'%']];
+const COLORS = [[AMBER,'アンバー'],['#ffd21a','黄'],[WHITE,'白'],['#ffe3b8','電球色'],[GREEN,'緑'],['#1fb6ff','青'],['#ff3b30','赤'],['#4a2a00','茶'],[BLACK,'黒']];
+const LAYOUTS = [['full','全面','画面全体を1つのライトにします。'],['dual','2面','折り目を境に別々のラインを出します。調整したい側に触れると切り替わります。'],['desk','半面操作','片側をライト、もう片側を操作パネルにします。半分に折って使うときに。']];
+const KEY='dentlight.v1';
+let st = {layout:'full', sel:0, sides:[make(0),make(1)], mine:[null,null,null]};
+try { const o=JSON.parse(localStorage.getItem(KEY)); if(o&&o.sides&&o.sides.length===2) st={...st,...o,sides:o.sides.map(s=>({...base,...s}))}; } catch {}
+let timer; const save=()=>{clearTimeout(timer);timer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}},200)};
+let open=true, locked=false;
+const cur = () => st.sides[st.layout==='dual'?st.sel:0];
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+
+// ---- 描画 ----
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+const ctxOf=c=>c.getContext('2d',{alpha:false,colorSpace:'display-p3'})||c.getContext('2d');
+function lines(g,W,H,s,ang){
+  const a=ang*Math.PI/180, dx=Math.cos(a), dy=Math.sin(a);
+  const L=Math.abs(W*dx)+Math.abs(H*dy), p=Math.min(W,H)/s.n;
+  const gr=g.createLinearGradient(W/2-dx*L/2,H/2-dy*L/2,W/2+dx*L/2,H/2+dy*L/2);
+  const bg=rgb(s.bg), cols=s.cols.map(rgb), hw=s.w/200, K=Math.ceil(L/2/p+.5);
+  const shade=(c,d)=>{                       // d: 線の中心からの距離(1=ピッチ)
+    const e=hw*(1-s.soft/100);
+    const t=d<=e?1:d>=hw?0:1-smooth((d-e)/(hw-e));
+    const hot=Math.exp(-((d/(hw*.28))**2))*s.core/100;
+    return 'rgb('+mix(mix(bg,c,t),[255,255,255],hot).map(v=>Math.round(v*s.dim/100)).join()+')';
+  };
+  const M=10, ds=[]; for(let i=0;i<=M;i++) ds.push(hw*i/M);
+  for(let k=-K;k<=K;k++){
+    const c=cols[Math.abs(k)%2], put=(d,sh)=>{const o=.5+(k+d)*p/L; if(o>=0&&o<=1) gr.addColorStop(o,sh)};
+    const edge=s.w<100?shade(c,1):null;
+    if(edge) put(-hw,edge);
+    for(let i=M;i>0;i--) put(-ds[i],shade(c,i===M&&!s.soft?0.999*hw:ds[i]));
+    put(0,shade(c,0));
+    for(let i=1;i<=M;i++) put(ds[i],shade(c,i===M&&!s.soft?0.999*hw:ds[i]));
+    if(edge) put(hw,edge);
+  }
+  // 画面端が線の途中でも端の色を正しくする
+  const at=x=>{const q=x*L/p, k=Math.round(q); return shade(cols[Math.abs(k)%2],Math.abs(q-k))};
+  gr.addColorStop(0,at(-.5)); gr.addColorStop(1,at(.5));
+  g.fillStyle=gr; g.fillRect(0,0,W,H);
+}
+function light(g,x,y,W,H,s){
+  g.save(); g.beginPath(); g.rect(x,y,W,H); g.clip(); g.translate(x,y);
+  lines(g,W,H,s,s.ang);
+  if(s.grid){g.globalCompositeOperation='lighten'; lines(g,W,H,s,s.ang+90)}
+  g.restore();
+}
+const cv=$('light'), g=ctxOf(cv);
+function halves(){
+  const W=innerWidth,H=innerHeight;        // 折り目は長辺の中央
+  return W>=H?[[0,0,W/2,H],[W/2,0,W/2,H]]:[[0,0,W,H/2],[0,H/2,W,H/2]];
+}
+function draw(){
+  const r=Math.min(devicePixelRatio||1,3), W=innerWidth, H=innerHeight;
+  const w=Math.round(W*r), h=Math.round(H*r);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  g.setTransform(r,0,0,r,0,0);
+  const hs=halves();
+  if(st.layout==='dual') hs.forEach((q,i)=>light(g,...q,st.sides[i]));
+  else if(st.layout==='desk'&&open){g.fillStyle='#000';g.fillRect(0,0,W,H);light(g,...hs[0],cur())}
+  else light(g,0,0,W,H,cur());
+}
+let raf=0; const redraw=()=>{raf||(raf=requestAnimationFrame(()=>{raf=0;draw()}))};
+
+// ---- 操作パネル ----
+const say=(t,ms=1100)=>{const h=$('hud');h.textContent=t;h.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>h.classList.remove('on'),ms)};
+const fmt=(k,v)=>k==='n'?(+v).toFixed(1).replace('.0',''):Math.round(v)+SLIDERS.find(s=>s[0]===k)[5];
+$('presets').innerHTML=PRESETS.map((p,i)=>`<button id="p${i}"><canvas width="240" height="140"></canvas>${p.name}<small>${p.use}</small></button>`).join('');
+PRESETS.forEach((p,i)=>{
+  const b=$('p'+i); light(ctxOf(b.firstChild),0,0,240,140,make(i));
+  b.onclick=()=>{Object.assign(cur(),make(i));sync()};
+});
+$('sliders').innerHTML=SLIDERS.map(([k,l,a,b,s])=>`<div class="row"><label for="s-${k}">${l}</label><input type="range" id="s-${k}" min="${a}" max="${b}" step="${s}"><output id="o-${k}" for="s-${k}"></output></div>`).join('');
+SLIDERS.forEach(([k])=>$('s-'+k).oninput=e=>{cur()[k]=+e.target.value;sync()});
+const seg=(id,items,fn)=>{$(id).innerHTML=items.map((t,i)=>`<button id="${id}${i}">${t}</button>`).join('');items.forEach((_,i)=>$(id+i).onclick=()=>fn(i))};
+seg('grid',['ライン','格子'],i=>{cur().grid=i;sync()});
+seg('turn',['縦','横','斜め'],i=>{cur().ang=[0,90,45][i];sync()});
+seg('layout',LAYOUTS.map(l=>l[1]),i=>{st.layout=LAYOUTS[i][0];st.sel=0;sync()});
+const PARTS=[['ラインA',s=>s.cols[0],(s,c)=>s.cols[0]=c],['ラインB',s=>s.cols[1],(s,c)=>s.cols[1]=c],['すき間',s=>s.bg,(s,c)=>s.bg=c]];
+$('colors').innerHTML=PARTS.map((p,i)=>`<div class="row"><span>${p[0]}</span><div class="sw">${COLORS.map((c,j)=>`<button id="c${i}-${j}" aria-label="${p[0]} ${c[1]}"><i style="background:${c[0]}"></i></button>`).join('')}</div></div>`).join('');
+PARTS.forEach((p,i)=>COLORS.forEach((c,j)=>$(`c${i}-${j}`).onclick=()=>{p[2](cur(),c[0]);sync()}));
+seg('mine',['1','2','3'],()=>{});
+[0,1,2].forEach(i=>{
+  const b=$('mine'+i); let t,held=false;
+  const store=()=>{held=true;st.mine[i]=structuredClone(cur());sync();say(`マイ設定${i+1}に保存しました`)};
+  b.onpointerdown=()=>{held=false;t=setTimeout(store,550)};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>clearTimeout(t);
+  b.oncontextmenu=e=>e.preventDefault();
+  b.onclick=()=>{ if(held){held=false;return} if(st.mine[i]){Object.assign(cur(),structuredClone(st.mine[i]));sync()} else say('空です。長押しで保存できます') };
+});
+function sync(){
+  const s=cur(), press=(id,v)=>$(id).setAttribute('aria-pressed',!!v);
+  SLIDERS.forEach(([k])=>{$('s-'+k).value=s[k];$('o-'+k).textContent=fmt(k,s[k])});
+  PRESETS.forEach((_,i)=>press('p'+i,s.preset===i));
+  [0,1].forEach(i=>press('grid'+i,s.grid===i));
+  [0,90,45].forEach((a,i)=>press('turn'+i,Math.abs(s.ang)===a));
+  LAYOUTS.forEach((l,i)=>press('layout'+i,st.layout===l[0]));
+  $('layoutNote').textContent=LAYOUTS.find(l=>l[0]===st.layout)[2];
+  PARTS.forEach((p,i)=>COLORS.forEach((c,j)=>press(`c${i}-${j}`,p[1](s)===c[0])));
+  [0,1,2].forEach(i=>$('mine'+i).textContent=st.mine[i]?`設定${i+1}`:`${i+1} 空き`);
+  const wide=innerWidth>=innerHeight;
+  $('editing').textContent=st.layout==='dual'?`ラインの調整（${(wide?['左','右']:['上','下'])[st.sel]}面）`:'ラインの調整';
+  place(); redraw(); save();
+}
+function place(){
+  const p=$('panel'), desk=st.layout==='desk'; p.hidden=!open; p.classList.toggle('desk',desk);
+  if(desk){const [x,y,w,h]=halves()[1];Object.assign(p.style,{left:x+'px',top:y+'px',bottom:'auto',width:w+'px',height:h+'px'})}
+  else p.removeAttribute('style');
+}
+const show=v=>{open=v;place();redraw()};
+$('close').onclick=()=>{show(false);say('タップで操作パネルを表示')};
+$('lock').onclick=()=>{locked=true;show(false);say('ロック中。長押しで解除',1800)};
+
+// ---- ジェスチャー ----
+const pts=new Map(); let gs=null, hold;
+const twist=()=>{const [a,b]=[...pts.values()];return Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI};
+const norm=a=>{a=((a+90)%180+180)%180-90;return a};
+cv.onpointerdown=e=>{
+  e.preventDefault(); try{cv.setPointerCapture(e.pointerId)}catch{}
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); wake();
+  if(locked){clearTimeout(hold);hold=setTimeout(()=>{locked=false;gs=null;pts.clear();show(true);say('ロックを解除しました')},900);return}
+  if(pts.size===1){
+    if(st.layout==='dual'){const i=innerWidth>=innerHeight?+(e.clientX>innerWidth/2):+(e.clientY>innerHeight/2);if(i!==st.sel){st.sel=i;sync()}}
+    const s=cur(); gs={x:e.clientX,y:e.clientY,n:s.n,w:s.w,mode:null};
+  } else if(pts.size===2) gs={mode:'turn',t:twist(),a:cur().ang};
+};
+cv.onpointermove=e=>{
+  if(!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(locked||!gs) return;
+  const s=cur();
+  if(gs.mode==='turn'){
+    if(pts.size<2) return;
+    let a=norm(gs.a+twist()-gs.t); for(const q of [-90,-45,0,45,90]) if(Math.abs(a-q)<4) a=q;
+    s.ang=Math.round(a); say('角度 '+fmt('ang',s.ang)); sync(); return;
+  }
+  const dx=e.clientX-gs.x, dy=e.clientY-gs.y;
+  if(!gs.mode){ if(Math.hypot(dx,dy)<10) return; gs.mode=Math.abs(dx)>Math.abs(dy)?'n':'w' }
+  if(gs.mode==='n'){s.n=clamp(Math.round(gs.n*Math.exp(-dx/180)*10)/10,1,24);say('本数 '+fmt('n',s.n))}
+  else {s.w=clamp(Math.round(gs.w-dy/3),4,100);say('太さ '+fmt('w',s.w))}
+  sync();
+};
+cv.onpointerup=cv.onpointercancel=e=>{
+  clearTimeout(hold);
+  const had=pts.delete(e.pointerId);
+  if(locked){if(had)say('ロック中。長押しで解除');return}
+  if(had&&gs&&!gs.mode&&e.type==='pointerup') show(!open);
+  if(gs&&(gs.mode!=='turn'||!pts.size)) gs=null;
+};
+cv.oncontextmenu=e=>e.preventDefault();
+for(const t of ['gesturestart','dblclick']) document.addEventListener(t,e=>e.preventDefault());
+
+// ---- 画面を消灯させない ----
+let wl=null, asking=false;
+async function wake(){
+  if((wl&&!wl.released)||asking) return; asking=true;
+  try{ wl=await navigator.wakeLock.request('screen'); $('wake').textContent='使用中は画面が自動で消えません。' }
+  catch{ $('wake').textContent='この開き方では自動ロックを止められません。設定の「画面表示と明るさ」で自動ロックを「なし」にしてください。' }
+  asking=false;
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+document.addEventListener('click',wake);
+addEventListener('resize',()=>sync());
+sync(); wake();
+}
+</script>
+</body>
+</html>
